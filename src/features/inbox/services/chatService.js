@@ -22,3 +22,38 @@ export async function fetchChatMessages(chatId, signal) {
 
   return data.messages
 }
+
+export async function updateChatAiMode(chatId, mode) {
+  const { data } = await axiosInstance.patch(API_ENDPOINTS.chatAiMode(chatId), {
+    mode,
+  })
+
+  if (typeof data?.mode !== 'string') {
+    throw new Error('The AI mode response was invalid.')
+  }
+
+  return data
+}
+
+export async function sendChatMessage(chatId, body) {
+  const { data } = await axiosInstance.post(
+    API_ENDPOINTS.chatSendMessage(chatId),
+    { body },
+  )
+
+  if (!data?.message || typeof data.message.body !== 'string') {
+    throw new Error('The message response was invalid.')
+  }
+
+  return data.message
+}
+
+export async function requestReplySuggestion(chatId) {
+  const { data } = await axiosInstance.post(API_ENDPOINTS.chatSuggestion(chatId))
+
+  if (typeof data?.suggestion !== 'string' || !data.suggestion.trim()) {
+    throw new Error('The suggestion response was invalid.')
+  }
+
+  return data.suggestion
+}

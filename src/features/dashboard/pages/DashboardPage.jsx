@@ -29,7 +29,7 @@ const featureItems = [
   },
   {
     icon: Bot,
-    title: 'Custom AI Instructions',
+    title: 'AI Personalization',
     description: 'Define how your assistant speaks, what tone it uses and how it responds to different situations.',
   },
   {

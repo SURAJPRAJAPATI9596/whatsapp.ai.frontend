@@ -10,6 +10,6 @@ export const NAVIGATION_ITEMS = [
   { label: "Home", path: "/dashboard", icon: LayoutDashboard },
   { label: "Chats", path: "/inbox", icon: MessagesSquare },
   { label: "Contacts", path: "/contacts", icon: ContactRound },
-  { label: "AI Instructions", path: "/ai-instructions", icon: Bot },
+  { label: "AI Personalization", path: "/ai-instructions", icon: Bot },
   { label: "Settings", path: "/settings", icon: Settings },
 ];

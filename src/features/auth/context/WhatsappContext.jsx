@@ -14,6 +14,16 @@ export function WhatsappProvider({ children }) {
   const [statusError, setStatusError] = useState("");
   const [socketError, setSocketError] = useState("");
   const socketStatusRevision = useRef(0);
+  const socketRef = useRef(null);
+  const subscribeToChatState = useCallback((listener) => {
+    const socket = socketRef.current;
+    if (!socket) {
+      return () => {};
+    }
+
+    socket.on("chat-ai-state", listener);
+    return () => socket.off("chat-ai-state", listener);
+  }, []);
 
   const refreshStatus = useCallback(async (signal) => {
     const revision = socketStatusRevision.current;
@@ -82,6 +92,7 @@ export function WhatsappProvider({ children }) {
       window.location.origin,
     ).origin;
     const socket = io(socketUrl);
+    socketRef.current = socket;
     const controller = new AbortController();
 
     const handleQr = (payload) => {
@@ -143,6 +154,7 @@ export function WhatsappProvider({ children }) {
 
     return () => {
       controller.abort();
+      socketRef.current = null;
       socket.off("whatsapp-qr", handleQr);
       socket.off("whatsapp-status", handleStatus);
       socket.off("connect", handleConnect);
@@ -167,6 +179,7 @@ export function WhatsappProvider({ children }) {
       refreshStatus,
       requiresQr: status === "QR_REQUIRED",
       socketConnected,
+      subscribeToChatState,
       status,
       statusLoaded,
     }),
@@ -176,6 +189,7 @@ export function WhatsappProvider({ children }) {
       reconnect,
       refreshStatus,
       socketConnected,
+      subscribeToChatState,
       status,
       statusLoaded,
     ],

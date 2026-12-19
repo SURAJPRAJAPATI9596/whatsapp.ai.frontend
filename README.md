@@ -24,16 +24,18 @@ backend origin derived from that setting.
 
 The frontend uses `GET /api/v1/contacts`, `GET /api/v1/chats`,
 `GET /api/v1/chats/:chatId/messages?limit=50`, and
-`GET /api/v1/whatsapp/status`. The status endpoint returns the current
-WhatsApp client state so refreshes do not incorrectly show a QR code for an
-already-connected session. Socket.IO listens for `whatsapp-qr` (`{ qr }`) and
-`whatsapp-status` (`{ status }`).
+`GET /api/v1/whatsapp/status`. Chat reply modes are managed with
+`PATCH /api/v1/chats/:chatId/ai-mode`; manual sends use
+`POST /api/v1/chats/:chatId/messages`, and AI suggestions use
+`POST /api/v1/chats/:chatId/suggestions`. The inbox supports per-chat
+`MY_REPLY`, `AI_RESPONSE`, and `AI_SUGGESTION` modes. The backend persists each
+chat's mode and AI handoff state in an ignored local state file. AI-response
+mode hands a chat to the user rather than guessing when the available profile
+and conversation do not support a reliable answer. Socket.IO broadcasts
+`chat-ai-state` updates to connected inboxes.
 
-The backend does not currently expose a send-message API or an
-incoming-message Socket.IO event. The inbox is therefore read-only and refreshes
-from the API on request. The backend's AI auto-reply runs for inbound WhatsApp
-messages, but the frontend cannot display those messages live until the backend
-emits an event for them.
+The backend does not currently expose an incoming-message Socket.IO event, so
+new inbound messages appear in chat history after refreshing the conversation.
 
 ## Scripts
 

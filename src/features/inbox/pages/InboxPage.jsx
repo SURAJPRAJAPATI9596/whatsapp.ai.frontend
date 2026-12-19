@@ -1,11 +1,14 @@
 import {
   ArrowLeft,
   BellOff,
+  Bot,
   LoaderCircle,
   MessageCircle,
   Pin,
   RefreshCw,
   Search,
+  Send,
+  Sparkles,
   UsersRound,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -14,7 +17,13 @@ import { EmptyState } from '../../../components/common/EmptyState'
 import { ErrorState } from '../../../components/common/ErrorState'
 import { LoadingState } from '../../../components/common/LoadingState'
 import { useWhatsapp } from '../../auth/hooks/useWhatsapp'
-import { fetchChatMessages, fetchChats } from '../services/chatService'
+import {
+  fetchChatMessages,
+  fetchChats,
+  requestReplySuggestion,
+  sendChatMessage,
+  updateChatAiMode,
+} from '../services/chatService'
 
 const getTimestamp = (value) => {
   if (value == null || value === '') {
@@ -139,12 +148,25 @@ function ConnectionBadge({ status, socketConnected }) {
 }
 
 export function InboxPage() {
-  const { isLoggedIn, socketConnected, status, statusLoaded } = useWhatsapp()
+  const {
+    isLoggedIn,
+    socketConnected,
+    status,
+    statusLoaded,
+    subscribeToChatState,
+  } = useWhatsapp()
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedChatId = searchParams.get('chatId') || ''
   const [chats, setChats] = useState([])
   const [selectedId, setSelectedId] = useState(requestedChatId)
   const [searchTerm, setSearchTerm] = useState('')
+  const [chatFilter, setChatFilter] = useState('ALL')
+  const [composerDraft, setComposerDraft] = useState('')
+  const [composerError, setComposerError] = useState('')
+  const [pendingAiMode, setPendingAiMode] = useState(null)
+  const [isSending, setIsSending] = useState(false)
+  const [isSuggesting, setIsSuggesting] = useState(false)
+  const [isUpdatingMode, setIsUpdatingMode] = useState(false)
   const [hasLoadedChats, setHasLoadedChats] = useState(false)
   const [isRefreshingChats, setIsRefreshingChats] = useState(false)
   const [chatError, setChatError] = useState('')
@@ -220,6 +242,30 @@ export function InboxPage() {
   }, [isLoggedIn])
 
   useEffect(() => {
+    if (!isLoggedIn || !socketConnected) {
+      return undefined
+    }
+
+    return subscribeToChatState((payload) => {
+      if (typeof payload?.chatId !== 'string') {
+        return
+      }
+
+      setChats((current) =>
+        current.map((chat) =>
+          chat.id === payload.chatId
+            ? {
+                ...chat,
+                aiMode: payload.mode,
+                aiHandoff: payload.handoff === true,
+              }
+            : chat,
+        ),
+      )
+    })
+  }, [isLoggedIn, socketConnected, subscribeToChatState])
+
+  useEffect(() => {
     if (!isLoggedIn || !selectedId || !chats.some((chat) => chat.id === selectedId)) {
       return undefined
     }
@@ -264,16 +310,22 @@ export function InboxPage() {
   const filteredChats = useMemo(() => {
     const query = searchTerm.trim().toLocaleLowerCase()
 
-    if (!query) {
-      return chats
-    }
+    return chats.filter((chat) => {
+      const matchesFilter =
+        chatFilter === 'ALL' ||
+        (chatFilter === 'AI_RESPONSE' &&
+          chat.aiMode === 'AI_RESPONSE' &&
+          !chat.aiHandoff) ||
+        (chatFilter === 'AI_HANDOFF' && chat.aiHandoff)
+      const matchesSearch =
+        !query ||
+        `${getChatName(chat)} ${getMessagePreview(chat.lastMessage)}`
+          .toLocaleLowerCase()
+          .includes(query)
 
-    return chats.filter((chat) =>
-      `${getChatName(chat)} ${getMessagePreview(chat.lastMessage)}`
-        .toLocaleLowerCase()
-        .includes(query),
-    )
-  }, [chats, searchTerm])
+      return matchesFilter && matchesSearch
+    })
+  }, [chatFilter, chats, searchTerm])
 
   const selectedChat = isLoggedIn
     ? chats.find((chat) => chat.id === selectedId)
@@ -287,6 +339,9 @@ export function InboxPage() {
     selectedIdRef.current = chatId
     setSelectedId(chatId)
     setShowMobileChat(true)
+    setComposerDraft('')
+    setComposerError('')
+    setPendingAiMode(null)
     const cachedMessages = messageCache.current.get(chatId)
     setMessageState({
       chatId,
@@ -376,6 +431,132 @@ export function InboxPage() {
     setChatReloadKey((key) => key + 1)
   }
 
+  const handleAiModeChange = async (event) => {
+    const mode = event.target.value
+    if (!selectedChat || isUpdatingMode) {
+      return
+    }
+
+    setIsUpdatingMode(true)
+    setPendingAiMode(mode)
+    setComposerError('')
+
+    try {
+      const state = await updateChatAiMode(selectedChat.id, mode)
+      setChats((current) =>
+        current.map((chat) =>
+          chat.id === selectedChat.id
+            ? {
+                ...chat,
+                aiMode: state.mode,
+                aiHandoff: state.handoff === true,
+              }
+            : chat,
+        ),
+      )
+    } catch (error) {
+      setComposerError(error.message)
+    } finally {
+      setIsUpdatingMode(false)
+      setPendingAiMode(null)
+    }
+  }
+
+  const handleSendMessage = async (event) => {
+    event.preventDefault()
+    const body = composerDraft.trim()
+
+    if (!selectedChat || !body || isSending || selectedChat.aiMode === 'AI_RESPONSE') {
+      return
+    }
+
+    setIsSending(true)
+    setComposerError('')
+
+    try {
+      const message = await sendChatMessage(selectedChat.id, body)
+      const items = sortMessages([
+        ...(messageCache.current.get(selectedChat.id) || selectedMessages.items),
+        message,
+      ])
+      messageCache.current.set(selectedChat.id, items)
+      setMessageState({
+        chatId: selectedChat.id,
+        items,
+        loading: false,
+        error: '',
+      })
+      setChats((current) =>
+        current.map((chat) =>
+          chat.id === selectedChat.id
+            ? {
+                ...chat,
+                lastMessage: message,
+                timestamp: message.timestamp,
+              }
+            : chat,
+        ),
+      )
+      setComposerDraft('')
+    } catch (error) {
+      setComposerError(error.message)
+    } finally {
+      setIsSending(false)
+    }
+  }
+
+  const handleSuggestReply = async () => {
+    if (!selectedChat || isSuggesting) {
+      return
+    }
+
+    setIsSuggesting(true)
+    setComposerError('')
+
+    try {
+      const suggestion = await requestReplySuggestion(selectedChat.id)
+      setComposerDraft(suggestion)
+    } catch (error) {
+      setComposerError(error.message)
+    } finally {
+      setIsSuggesting(false)
+    }
+  }
+
+  const filterCounts = {
+    ALL: chats.length,
+    AI_RESPONSE: chats.filter(
+      (chat) => chat.aiMode === 'AI_RESPONSE' && !chat.aiHandoff,
+    ).length,
+    AI_HANDOFF: chats.filter((chat) => chat.aiHandoff).length,
+  }
+
+  const handleChatFilterChange = (filter) => {
+    setChatFilter(filter)
+    const activeChat = chats.find((chat) => chat.id === selectedId)
+    const activeChatMatches =
+      !activeChat ||
+      filter === 'ALL' ||
+      (filter === 'AI_RESPONSE' &&
+        activeChat.aiMode === 'AI_RESPONSE' &&
+        !activeChat.aiHandoff) ||
+      (filter === 'AI_HANDOFF' && activeChat.aiHandoff)
+
+    if (!activeChatMatches) {
+      selectedIdRef.current = ''
+      setSelectedId('')
+      setMessageState({ chatId: '', items: [], loading: false, error: '' })
+      setComposerDraft('')
+      setComposerError('')
+      setShowMobileChat(false)
+      setSearchParams((current) => {
+        const next = new URLSearchParams(current)
+        next.delete('chatId')
+        return next
+      })
+    }
+  }
+
   return (
     <div
       className={`inbox-page-shell${isResizingInbox ? ' inbox-page-shell--resizing' : ''}`}
@@ -411,6 +592,24 @@ export function InboxPage() {
               value={searchTerm}
             />
           </label>
+          <div aria-label="Filter chats" className="chat-filter-list" role="group">
+            {[
+              ['ALL', 'All'],
+              ['AI_RESPONSE', 'AI-responding'],
+              ['AI_HANDOFF', 'AI handoff'],
+            ].map(([filter, label]) => (
+              <button
+                aria-pressed={chatFilter === filter}
+                className={`chat-filter-button${chatFilter === filter ? ' chat-filter-button--active' : ''}`}
+                key={filter}
+                onClick={() => handleChatFilterChange(filter)}
+                type="button"
+              >
+                {label}
+                <span>{filterCounts[filter]}</span>
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="conversation-list">
@@ -436,11 +635,23 @@ export function InboxPage() {
             </div>
           ) : filteredChats.length === 0 ? (
             <EmptyState
-              title={searchTerm ? 'No matching chats' : 'No WhatsApp chats found'}
+              title={
+                searchTerm
+                  ? 'No matching chats'
+                  : chatFilter === 'AI_RESPONSE'
+                    ? 'No AI-responding chats'
+                    : chatFilter === 'AI_HANDOFF'
+                      ? 'No AI handoff chats'
+                      : 'No WhatsApp chats found'
+              }
               description={
                 searchTerm
                   ? 'Try another chat name or message.'
-                  : 'The backend did not return any conversations.'
+                  : chatFilter === 'AI_RESPONSE'
+                    ? 'Chats currently handled by AI will appear here.'
+                    : chatFilter === 'AI_HANDOFF'
+                      ? 'Chats handed off by AI because it could not answer will appear here.'
+                      : 'The backend did not return any conversations.'
               }
             />
           ) : (
@@ -462,6 +673,18 @@ export function InboxPage() {
                   <div className="conversation-copy">
                     <div className="conversation-topline">
                       <strong>{name}</strong>
+                      {(chat.aiHandoff || chat.aiMode === 'AI_RESPONSE') && (
+                        <span
+                          className={`chat-ai-indicator${chat.aiHandoff ? ' chat-ai-indicator--handoff' : ''}`}
+                          title={
+                            chat.aiHandoff
+                              ? 'AI handed this conversation off'
+                              : 'AI is responding'
+                          }
+                        >
+                          {chat.aiHandoff ? 'Handoff' : 'AI'}
+                        </span>
+                      )}
                       <span
                         aria-label={chat.isGroup ? 'Group chat' : 'Personal chat'}
                         className="conversation-kind"
@@ -603,15 +826,92 @@ export function InboxPage() {
               )}
             </div>
 
-            <div className="composer-panel">
-              <div className="composer-unavailable" role="note">
-                <strong>AI auto-replies are managed by WhatsApp backend.</strong>
-                <span>
-                  Sending messages from Conversa is unavailable because the backend
-                  does not currently expose a send-message API.
-                </span>
+            <form className="composer-panel" onSubmit={handleSendMessage}>
+              {selectedChat.aiHandoff && (
+                <div className="composer-handoff" role="status">
+                  <Bot aria-hidden="true" size={16} />
+                  <span>
+                    AI handed off this chat because it couldn’t confidently answer.
+                    You can reply or switch back to AI-response.
+                  </span>
+                </div>
+              )}
+              {composerError && (
+                <p className="composer-error" role="alert">
+                  {composerError}
+                </p>
+              )}
+              <textarea
+                aria-label="Type a message"
+                className="composer-message-input"
+                disabled={
+                  selectedChat.aiMode === 'AI_RESPONSE' ||
+                  isSending ||
+                  isUpdatingMode
+                }
+                onChange={(event) => setComposerDraft(event.target.value)}
+                maxLength={4096}
+                placeholder={
+                  selectedChat.aiMode === 'AI_RESPONSE'
+                    ? 'AI-response is handling this chat'
+                    : 'Type a message'
+                }
+                rows={2}
+                value={composerDraft}
+              />
+              <div className="composer-controls">
+                <label className="reply-mode-control">
+                  <span className="sr-only">Reply mode</span>
+                  <select
+                    disabled={isUpdatingMode || isSending}
+                    onChange={handleAiModeChange}
+                    value={pendingAiMode || selectedChat.aiMode || 'AI_RESPONSE'}
+                  >
+                    <option value="MY_REPLY">My reply</option>
+                    <option value="AI_RESPONSE">AI-response</option>
+                    <option value="AI_SUGGESTION">AI-suggestion</option>
+                  </select>
+                </label>
+                <span className="composer-control-spacer" />
+                {selectedChat.aiMode === 'AI_SUGGESTION' && (
+                  <button
+                    className="button button--secondary button--small"
+                    disabled={isSuggesting || selectedMessages.loading}
+                    onClick={handleSuggestReply}
+                    type="button"
+                  >
+                    {isSuggesting ? (
+                      <LoaderCircle
+                        aria-hidden="true"
+                        className="spin"
+                        size={15}
+                      />
+                    ) : (
+                      <Sparkles aria-hidden="true" size={15} />
+                    )}
+                    Suggest reply
+                  </button>
+                )}
+                {selectedChat.aiMode !== 'AI_RESPONSE' && (
+                  <button
+                    className="button button--primary button--small composer-send-button"
+                    disabled={!composerDraft.trim() || isSending}
+                    type="submit"
+                  >
+                    {isSending ? (
+                      <LoaderCircle
+                        aria-hidden="true"
+                        className="spin"
+                        size={15}
+                      />
+                    ) : (
+                      <Send aria-hidden="true" size={15} />
+                    )}
+                    Send
+                  </button>
+                )}
               </div>
-            </div>
+            </form>
           </>
         ) : chatLoading ? (
           <div className="chat-panel-empty">

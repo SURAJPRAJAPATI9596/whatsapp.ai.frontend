@@ -10,10 +10,23 @@ import {
   LoginPage,
   SettingsPage,
 } from './routePages'
+import {
+  fetchAiInstructions,
+  saveAiInstructions,
+} from '../features/ai-instructions/services/aiInstructionsService'
 
 const loadPage = (Page, label) => (
   <Suspense fallback={<LoadingState label={label} />}>
     <Page />
+  </Suspense>
+)
+
+const loadAiInstructionsPage = () => (
+  <Suspense fallback={<LoadingState label="Loading instructions…" />}>
+    <AiInstructionsPage
+      onLoadProfile={fetchAiInstructions}
+      onSaveProfile={saveAiInstructions}
+    />
   </Suspense>
 )
 
@@ -27,7 +40,7 @@ export const router = createBrowserRouter([
       { path: 'dashboard', element: loadPage(DashboardPage, 'Loading dashboard…') },
       { path: 'inbox', element: loadPage(InboxPage, 'Loading chats…') },
       { path: 'contacts', element: loadPage(ContactsPage, 'Loading contacts…') },
-      { path: 'ai-instructions', element: loadPage(AiInstructionsPage, 'Loading instructions…') },
+      { path: 'ai-instructions', element: loadAiInstructionsPage() },
       { path: 'settings', element: loadPage(SettingsPage, 'Loading settings…') },
       { path: '*', element: <Navigate to="/dashboard" replace /> },
     ],
