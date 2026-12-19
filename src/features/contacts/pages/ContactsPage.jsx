@@ -1,126 +1,182 @@
-import {
-  BriefcaseBusiness,
-  Mail,
-  MessageSquareText,
-  Phone,
-  Plus,
-  ShieldCheck,
-} from 'lucide-react'
-import { PageHeader } from '../../../components/common/PageHeader'
+import { MessageSquareText, Phone, Search, UsersRound } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { EmptyState } from "../../../components/common/EmptyState";
+import { ErrorState } from "../../../components/common/ErrorState";
+import { LoadingState } from "../../../components/common/LoadingState";
+import { PageHeader } from "../../../components/common/PageHeader";
+import { useWhatsapp } from "../../auth/hooks/useWhatsapp";
+import { fetchContacts } from "../services/contactService";
 
-const contacts = [
-  { name: 'Rina Patel', role: 'Operations Lead', phone: '+1 (415) 555-0192', email: 'rina@conversa.ai', tags: ['Priority', 'VIP'], status: 'Ready' },
-  { name: 'Maya Gomez', role: 'Client Success', phone: '+1 (212) 555-0147', email: 'maya@conversa.ai', tags: ['Warm lead'], status: 'Follow up' },
-  { name: 'David Chen', role: 'Product Manager', phone: '+1 (646) 555-0165', email: 'david@conversa.ai', tags: ['Team'], status: 'Active' },
-  { name: 'Kaitlyn Ross', role: 'Advisor', phone: '+1 (310) 555-0198', email: 'kaitlyn@conversa.ai', tags: ['Partner'], status: 'Syncing' },
-]
+const getContactName = (contact) =>
+  contact.name || contact.pushname || contact.phoneNumber;
+
+const getInitials = (name = "") =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join("")
+    .toUpperCase();
 
 export function ContactsPage() {
+  const { isLoggedIn, statusLoaded } = useWhatsapp();
+  const [contacts, setContacts] = useState([]);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
+  const isLoading = isLoggedIn && !hasLoaded;
+
+  useEffect(() => {
+    if (!isLoggedIn) {
+      return undefined;
+    }
+
+    const controller = new AbortController();
+
+    fetchContacts(controller.signal)
+      .then((result) => {
+        setContacts(result);
+        setError("");
+      })
+      .catch((requestError) => {
+        if (!controller.signal.aborted) {
+          setError(requestError.message);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setHasLoaded(true);
+        }
+      });
+
+    return () => controller.abort();
+  }, [isLoggedIn, reloadKey]);
+
+  const filteredContacts = useMemo(() => {
+    const query = searchTerm.trim().toLocaleLowerCase();
+
+    if (!query) {
+      return contacts;
+    }
+
+    return contacts.filter((contact) =>
+      [contact.name, contact.pushname, contact.phoneNumber, contact.id]
+        .filter(Boolean)
+        .some((value) => String(value).toLocaleLowerCase().includes(query)),
+    );
+  }, [contacts, searchTerm]);
+
   return (
     <>
-      <PageHeader
-        description="Keep the people you connect with organized."
-        title="Contacts"
-      />
+      <section className="card panel-card contacts-directory">
+        <div className="card-header contacts-directory-header">
+          <div>
+            <p className="section-label">WhatsApp directory</p>
+            <h2 className="card-title">
+              {isLoggedIn ? `${contacts.length} contacts` : "Your contacts"}
+            </h2>
+          </div>
+          {isLoggedIn && (
+            <label
+              className="search-field contacts-search"
+              htmlFor="contacts-search"
+            >
+              <Search aria-hidden="true" size={15} />
+              <input
+                id="contacts-search"
+                onChange={(event) => setSearchTerm(event.target.value)}
+                placeholder="Search name or number"
+                type="search"
+                value={searchTerm}
+              />
+            </label>
+          )}
+        </div>
 
-      <div className="contacts-grid">
-        <section className="card panel-card contact-summary-card">
-          <div className="card-header spacing-row">
-            <div>
-              <p className="section-label">Contacts</p>
-              <h3 className="card-title">People overview</h3>
-            </div>
-            <button className="button button--primary button--small" type="button">
-              <Plus size={14} /> Add contact
+        {!statusLoaded ? (
+          <LoadingState label="Checking WhatsApp connection…" />
+        ) : !isLoggedIn ? (
+          <EmptyState
+            title="Connect WhatsApp to view contacts"
+            description="Your WhatsApp contacts will appear here after the account is connected."
+          />
+        ) : isLoading ? (
+          <LoadingState label="Loading WhatsApp contacts…" />
+        ) : error ? (
+          <div className="contacts-load-error">
+            <ErrorState description={error} title="Could not load contacts" />
+            <button
+              className="button button--secondary button--small"
+              onClick={() => {
+                setHasLoaded(false);
+                setReloadKey((key) => key + 1);
+              }}
+              type="button"
+            >
+              Try again
             </button>
           </div>
+        ) : filteredContacts.length === 0 ? (
+          <EmptyState
+            title={
+              searchTerm ? "No matching contacts" : "No WhatsApp contacts found"
+            }
+            description={
+              searchTerm
+                ? "Try another name or phone number."
+                : "No contacts were returned by WhatsApp."
+            }
+          />
+        ) : (
+          <div className="contacts-list contacts-list--directory">
+            {filteredContacts.map((contact) => {
+              const name = getContactName(contact);
 
-          <div className="summary-metrics">
-            <div className="metric-box">
-              <span>327</span>
-              <small>Total</small>
-            </div>
-            <div className="metric-box">
-              <span>19</span>
-              <small>New this month</small>
-            </div>
-            <div className="metric-box">
-              <span>104</span>
-              <small>VIPs</small>
-            </div>
-          </div>
-        </section>
-
-        <section className="card panel-card contacts-list-card">
-          <div className="card-header">
-            <div>
-              <p className="section-label">Directory</p>
-              <h3 className="card-title">Recently active</h3>
-            </div>
-          </div>
-
-          <div className="contacts-list">
-            {contacts.map(({ email, name, phone, role, status, tags }) => (
-              <article className="contact-card" key={name}>
-                <div className="contact-card-top">
-                  <div className="avatar avatar--large">{name.split(' ').map((part) => part[0]).slice(0, 2).join('')}</div>
-                  <div>
-                    <h4>{name}</h4>
-                    <p>{role}</p>
+              return (
+                <article className="contact-card flex" key={contact.id}>
+                  <div className="contact-card-top">
+                    <div aria-hidden="true" className="avatar avatar--large">
+                      {getInitials(name)}
+                    </div>
+                    <div className="contact-directory-name">
+                      <h3>{name}</h3>
+                      <p>
+                        {contact.isGroup ? (
+                          <>
+                            <UsersRound aria-hidden="true" size={13} />
+                            Group
+                          </>
+                        ) : (
+                          <>
+                            <Phone aria-hidden="true" size={13} />
+                            {contact.phoneNumber || "Phone number unavailable"}
+                          </>
+                        )}
+                      </p>
+                    </div>
+                    <Link
+                      aria-label={`Open chat with ${name}`}
+                      className="button button--secondary button--small"
+                      to={`/inbox?chatId=${encodeURIComponent(contact.id)}`}
+                    >
+                      <MessageSquareText aria-hidden="true" size={14} />
+                      Message
+                    </Link>
                   </div>
-                  <span className="status-pill status-pill--neutral">{status}</span>
-                </div>
-
-                <div className="contact-details">
-                  <span><Phone size={14} /> {phone}</span>
-                  <span><Mail size={14} /> {email}</span>
-                </div>
-
-                <div className="tag-row">
-                  {tags.map((tag) => (
-                    <span className="tag" key={tag}>{tag}</span>
-                  ))}
-                </div>
-
-                <div className="contact-actions">
-                  <button className="button button--secondary button--small" type="button">
-                    <MessageSquareText size={14} /> Message
-                  </button>
-                  <button className="button button--secondary button--small" type="button">
-                    <ShieldCheck size={14} /> Safe
-                  </button>
-                </div>
-              </article>
-            ))}
+                  {contact.isMyContact === false && (
+                    <span className="contact-source-label">
+                      Not saved in phone contacts
+                    </span>
+                  )}
+                </article>
+              );
+            })}
           </div>
-        </section>
-
-        <section className="card panel-card contacts-brief-card">
-          <div className="card-header">
-            <div>
-              <p className="section-label">Workflows</p>
-              <h3 className="card-title">Contact automations</h3>
-            </div>
-          </div>
-
-          <div className="workflow-list">
-            <div className="workflow-item">
-              <div className="mini-icon"><BriefcaseBusiness size={15} /></div>
-              <div>
-                <strong>Client follow-up</strong>
-                <span>Auto-send a friendly check-in 24 hours after a meeting.</span>
-              </div>
-            </div>
-            <div className="workflow-item">
-              <div className="mini-icon"><ShieldCheck size={15} /></div>
-              <div>
-                <strong>Safe replies</strong>
-                <span>Require review before sending financial or sensitive updates.</span>
-              </div>
-            </div>
-          </div>
-        </section>
-      </div>
+        )}
+      </section>
     </>
-  )
+  );
 }

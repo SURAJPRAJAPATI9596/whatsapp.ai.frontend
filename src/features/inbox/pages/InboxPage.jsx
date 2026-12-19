@@ -1,244 +1,309 @@
 import {
   ArrowLeft,
-  Check,
-  FileText,
-  Image as ImageIcon,
+  BellOff,
   LoaderCircle,
-  Mic,
-  Paperclip,
+  MessageCircle,
+  Pin,
+  RefreshCw,
   Search,
-  Send,
-  Smile,
-  Sparkles,
-  Video,
+  UsersRound,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { mockConversations } from '../services/conversationMock'
+import { useSearchParams } from 'react-router-dom'
+import { EmptyState } from '../../../components/common/EmptyState'
+import { ErrorState } from '../../../components/common/ErrorState'
+import { LoadingState } from '../../../components/common/LoadingState'
+import { useWhatsapp } from '../../auth/hooks/useWhatsapp'
+import { fetchChatMessages, fetchChats } from '../services/chatService'
 
-const escapeForSearch = (value = '') => value.toLowerCase().trim()
+const getTimestamp = (value) => {
+  if (value == null || value === '') {
+    return 0
+  }
 
-const getPreviewText = (message) => {
+  const numericValue = Number(value)
+  if (Number.isFinite(numericValue)) {
+    return numericValue < 1e12 ? numericValue * 1000 : numericValue
+  }
+
+  const parsedValue = Date.parse(value)
+  return Number.isNaN(parsedValue) ? 0 : parsedValue
+}
+
+const formatTime = (value) => {
+  const timestamp = getTimestamp(value)
+
+  if (!timestamp) {
+    return ''
+  }
+
+  return new Intl.DateTimeFormat(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(timestamp)
+}
+
+const formatDate = (value) => {
+  const timestamp = getTimestamp(value)
+
+  if (!timestamp) {
+    return 'Date unavailable'
+  }
+
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium',
+  }).format(timestamp)
+}
+
+const getChatName = (chat) => chat.name || chat.id
+
+const getInitials = (name = '') =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join('')
+    .toUpperCase()
+
+const getMessagePreview = (message) => {
   if (!message) {
     return 'No messages yet'
   }
 
-  if (message.type === 'text') {
-    return message.text
+  if (message.body) {
+    return message.body
   }
 
-  if (message.type === 'image') {
-    return 'Image attachment'
+  if (message.type) {
+    return `${message.type} message`
   }
 
-  if (message.type === 'video') {
-    return 'Video attachment'
-  }
-
-  if (message.type === 'voice') {
-    return 'Voice note'
-  }
-
-  if (message.type === 'document') {
-    return message.label || 'Document attachment'
-  }
-
-  return 'Shared content'
+  return 'Message'
 }
 
-const getAIReply = (conversation) => {
-  const latestIncoming = [...conversation.messages]
-    .reverse()
-    .find((message) => message.sender === 'them')
-
-  const personalizedName = conversation.name.split(' ')[0]
-  const promptText = latestIncoming?.text || 'Thanks for the update.'
-
-  return `Hi ${personalizedName}, thanks for the note. I’ve reviewed the latest update and can help move this forward quickly. I’ll keep the response clear, warm, and aligned with your current plan. ${promptText}`
-}
+const sortMessages = (messages) =>
+  [...messages].sort(
+    (first, second) =>
+      getTimestamp(first.timestamp) - getTimestamp(second.timestamp),
+  )
 
 function MessageBubble({ message }) {
-  const isMe = message.sender === 'me'
-
-  const renderMedia = () => {
-    switch (message.type) {
-      case 'image':
-        return (
-          <div className="message-media message-media--image">
-            <ImageIcon size={18} />
-            <span>{message.imageLabel || 'Image'}</span>
-          </div>
-        )
-      case 'video':
-        return (
-          <div className="message-media message-media--video">
-            <Video size={18} />
-            <span>{message.label || 'Video'}</span>
-          </div>
-        )
-      case 'voice':
-        return (
-          <div className="message-media message-media--voice">
-            <Mic size={18} />
-            <span>Voice note · {message.duration || '0:30'}</span>
-          </div>
-        )
-      case 'document':
-        return (
-          <div className="message-media message-media--document">
-            <FileText size={18} />
-            <span>{message.label || 'Document'}</span>
-          </div>
-        )
-      default:
-        return null
-    }
-  }
+  const mediaLabel = message.type
+    ? `${message.type.charAt(0).toUpperCase()}${message.type.slice(1)} attachment`
+    : 'Media attachment'
+  const hasText = typeof message.body === 'string' && message.body.length > 0
+  const timestamp = getTimestamp(message.timestamp)
+  const dateTime =
+    timestamp && Number.isFinite(new Date(timestamp).getTime())
+      ? new Date(timestamp).toISOString()
+      : undefined
 
   return (
-    <div className={`message-row message-row--${isMe ? 'me' : 'them'}`}>
-      <div className="message-bubble">
-        {message.ai && <span className="ai-tag">AI</span>}
-        {message.type === 'text' ? <p>{message.text}</p> : renderMedia()}
+    <div className={`message-row message-row--${message.fromMe ? 'me' : 'them'}`}>
+      <article className="message-bubble">
+        {message.hasMedia && (
+          <div className="message-media">
+            <MessageCircle aria-hidden="true" size={17} />
+            <span>{mediaLabel}</span>
+          </div>
+        )}
+        {hasText && <p>{message.body}</p>}
+        {!hasText && !message.hasMedia && (
+          <p className="message-unavailable">Message content unavailable</p>
+        )}
         <div className="message-meta">
-          <time>{message.time}</time>
-          {isMe && (
-            <span className="message-status">
-              {message.status === 'read' ? '✓✓' : message.status === 'sent' ? '✓' : '✓'}
-            </span>
-          )}
+          <time dateTime={dateTime}>
+            {formatTime(message.timestamp) || 'Time unavailable'}
+          </time>
+          {message.fromMe && <span className="message-status">Sent</span>}
         </div>
-      </div>
+      </article>
     </div>
   )
 }
 
+function ConnectionBadge({ status, socketConnected }) {
+  const isConnected = status === 'CONNECTED'
+  const label = isConnected ? 'WhatsApp connected' : status.replaceAll('_', ' ')
+
+  return (
+    <span
+      className={`inbox-connection-badge${isConnected ? ' inbox-connection-badge--connected' : ''}`}
+      title={`WhatsApp: ${label}${socketConnected ? ' · realtime socket connected' : ''}`}
+    >
+      <span aria-hidden="true" className="inbox-connection-dot" />
+      {label}
+    </span>
+  )
+}
+
 export function InboxPage() {
-  const [conversations, setConversations] = useState(mockConversations)
-  const [selectedId, setSelectedId] = useState(mockConversations[0].id)
+  const { isLoggedIn, socketConnected, status, statusLoaded } = useWhatsapp()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const requestedChatId = searchParams.get('chatId') || ''
+  const [chats, setChats] = useState([])
+  const [selectedId, setSelectedId] = useState(requestedChatId)
   const [searchTerm, setSearchTerm] = useState('')
-  const [draftMessage, setDraftMessage] = useState('')
-  const [aiEnabled, setAiEnabled] = useState(true)
-  const [isGenerating, setIsGenerating] = useState(false)
-  const [generatedReply, setGeneratedReply] = useState('')
-  const [showMobileChat, setShowMobileChat] = useState(false)
+  const [hasLoadedChats, setHasLoadedChats] = useState(false)
+  const [isRefreshingChats, setIsRefreshingChats] = useState(false)
+  const [chatError, setChatError] = useState('')
+  const [chatReloadKey, setChatReloadKey] = useState(0)
+  const [messageState, setMessageState] = useState({
+    chatId: requestedChatId,
+    items: [],
+    loading: Boolean(requestedChatId),
+    error: '',
+  })
+  const [messageReloadKey, setMessageReloadKey] = useState(0)
+  const [showMobileChat, setShowMobileChat] = useState(Boolean(requestedChatId))
   const [inboxListWidth, setInboxListWidth] = useState(null)
   const [inboxMaxListWidth, setInboxMaxListWidth] = useState(null)
   const [isResizingInbox, setIsResizingInbox] = useState(false)
   const inboxShellRef = useRef(null)
   const resizeStartRef = useRef(null)
   const messagesEndRef = useRef(null)
+  const messageCache = useRef(new Map())
+  const selectedIdRef = useRef(requestedChatId)
+  const chatLoading = isLoggedIn && (!hasLoadedChats || isRefreshingChats)
 
-  const filteredConversations = useMemo(() => {
-    const normalizedQuery = escapeForSearch(searchTerm)
+  useEffect(() => {
+    if (!isLoggedIn) {
+      return undefined
+    }
 
-    return conversations.filter((conversation) => {
-      const matchesName = escapeForSearch(conversation.name).includes(normalizedQuery)
-      const matchesText = conversation.messages.some((message) => {
-        const text = message.type === 'text' ? message.text : getPreviewText(message)
-        return escapeForSearch(text).includes(normalizedQuery)
+    const controller = new AbortController()
+
+    fetchChats(controller.signal)
+      .then((result) => {
+        const sortedChats = [...result].sort(
+          (first, second) =>
+            getTimestamp(second.timestamp ?? second.lastMessage?.timestamp) -
+            getTimestamp(first.timestamp ?? first.lastMessage?.timestamp),
+        )
+        setChats(sortedChats)
+        if (!selectedIdRef.current) {
+          const firstChatId = sortedChats[0]?.id || ''
+          if (firstChatId) {
+            selectedIdRef.current = firstChatId
+            setSelectedId(firstChatId)
+            const cachedMessages = messageCache.current.get(firstChatId)
+            setMessageState({
+              chatId: firstChatId,
+              items: cachedMessages || [],
+              loading: !cachedMessages,
+              error: '',
+            })
+          }
+        }
+        setChatError('')
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setChatError(error.message)
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setHasLoadedChats(true)
+          setIsRefreshingChats(false)
+        }
       })
 
-      if (!normalizedQuery) {
-        return true
-      }
+    return () => controller.abort()
+  }, [isLoggedIn, chatReloadKey])
 
-      return matchesName || matchesText
-    })
-  }, [conversations, searchTerm])
+  useEffect(() => {
+    if (!isLoggedIn) {
+      messageCache.current.clear()
+    }
+  }, [isLoggedIn])
 
-  const selectedConversation =
-    conversations.find((conversation) => conversation.id === selectedId) || conversations[0]
+  useEffect(() => {
+    if (!isLoggedIn || !selectedId || !chats.some((chat) => chat.id === selectedId)) {
+      return undefined
+    }
+
+    if (messageCache.current.has(selectedId)) {
+      return undefined
+    }
+
+    const controller = new AbortController()
+
+    fetchChatMessages(selectedId, controller.signal)
+      .then(sortMessages)
+      .then((items) => {
+        messageCache.current.set(selectedId, items)
+        setMessageState({
+          chatId: selectedId,
+          items,
+          loading: false,
+          error: '',
+        })
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setMessageState({
+            chatId: selectedId,
+            items: [],
+            loading: false,
+            error: error.message,
+          })
+        }
+      })
+
+    return () => controller.abort()
+  }, [chats, isLoggedIn, selectedId, messageReloadKey])
 
   useEffect(() => {
     if (messagesEndRef.current) {
       messagesEndRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' })
     }
-  }, [selectedConversation?.messages.length, selectedId])
+  }, [messageState.items.length, selectedId])
 
-  const handleSelectConversation = (conversationId) => {
-    setSelectedId(conversationId)
+  const filteredChats = useMemo(() => {
+    const query = searchTerm.trim().toLocaleLowerCase()
+
+    if (!query) {
+      return chats
+    }
+
+    return chats.filter((chat) =>
+      `${getChatName(chat)} ${getMessagePreview(chat.lastMessage)}`
+        .toLocaleLowerCase()
+        .includes(query),
+    )
+  }, [chats, searchTerm])
+
+  const selectedChat = isLoggedIn
+    ? chats.find((chat) => chat.id === selectedId)
+    : undefined
+  const selectedMessages =
+    messageState.chatId === selectedId
+      ? messageState
+      : { items: [], loading: Boolean(selectedId && isLoggedIn), error: '' }
+
+  const handleSelectChat = (chatId) => {
+    selectedIdRef.current = chatId
+    setSelectedId(chatId)
     setShowMobileChat(true)
-    setConversations((current) =>
-      current.map((conversation) =>
-        conversation.id === conversationId ? { ...conversation, unread: 0 } : conversation,
+    const cachedMessages = messageCache.current.get(chatId)
+    setMessageState({
+      chatId,
+      items: cachedMessages || [],
+      loading: !cachedMessages,
+      error: '',
+    })
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current || window.location.search)
+      next.set('chatId', chatId)
+      return next
+    })
+    setChats((current) =>
+      current.map((chat) =>
+        chat.id === chatId ? { ...chat, unreadCount: 0 } : chat,
       ),
     )
-  }
-
-  const addMessageToConversation = (newMessage) => {
-    setConversations((current) =>
-      current.map((conversation) => {
-        if (conversation.id !== selectedId) {
-          return conversation
-        }
-
-        return {
-          ...conversation,
-          messages: [...conversation.messages, newMessage],
-          unread: 0,
-        }
-      }),
-    )
-  }
-
-  const handleSendMessage = () => {
-    const trimmed = draftMessage.trim()
-    if (!trimmed) {
-      return
-    }
-
-    const newMessage = {
-      id: `message-${Date.now()}`,
-      sender: 'me',
-      type: 'text',
-      text: trimmed,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      date: 'Today',
-      status: 'sent',
-    }
-
-    addMessageToConversation(newMessage)
-    setDraftMessage('')
-  }
-
-  const handleGenerateReply = () => {
-    if (!aiEnabled || isGenerating) {
-      return
-    }
-
-    setIsGenerating(true)
-
-    window.setTimeout(() => {
-      setGeneratedReply(getAIReply(selectedConversation))
-      setIsGenerating(false)
-    }, 800)
-  }
-
-  const handleSendGeneratedReply = () => {
-    const trimmed = generatedReply.trim()
-    if (!trimmed) {
-      return
-    }
-
-    addMessageToConversation({
-      id: `ai-${Date.now()}`,
-      sender: 'me',
-      type: 'text',
-      text: trimmed,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      date: 'Today',
-      status: 'sent',
-      ai: true,
-    })
-
-    setGeneratedReply('')
-  }
-
-  const handleKeyDown = (event) => {
-    if (event.key === 'Enter' && !event.shiftKey) {
-      event.preventDefault()
-      handleSendMessage()
-    }
   }
 
   const handleResizeStart = (event) => {
@@ -285,217 +350,290 @@ export function InboxPage() {
     event.preventDefault()
     const shellWidth = inboxShellRef.current?.getBoundingClientRect().width || 0
     const listPanel = inboxShellRef.current?.querySelector('.inbox-list-panel')
-    const currentWidth = inboxListWidth || listPanel?.getBoundingClientRect().width || shellWidth * 0.3
+    const currentWidth =
+      inboxListWidth || listPanel?.getBoundingClientRect().width || shellWidth * 0.3
     const maxWidth = Math.max(240, shellWidth - 360)
     setInboxMaxListWidth(maxWidth)
     const direction = event.key === 'ArrowRight' ? 1 : -1
     setInboxListWidth(Math.max(240, Math.min(currentWidth + direction * 32, maxWidth)))
   }
 
-  if (!selectedConversation) {
-    return (
-      <div className="inbox-empty-state card">
-        <Search size={20} />
-        <h3>No conversations available</h3>
-        <p>Start a new message when your chat list is ready.</p>
-      </div>
-    )
+  const retryMessages = () => {
+    messageCache.current.delete(selectedId)
+    setMessageState({
+      chatId: selectedId,
+      items: [],
+      loading: true,
+      error: '',
+    })
+    setMessageReloadKey((key) => key + 1)
+  }
+
+  const handleRefreshChats = () => {
+    setHasLoadedChats(false)
+    setIsRefreshingChats(true)
+    setChatError('')
+    setChatReloadKey((key) => key + 1)
   }
 
   return (
-    <>
-      <div
-        className={`inbox-page-shell${isResizingInbox ? ' inbox-page-shell--resizing' : ''}`}
-        ref={inboxShellRef}
-        style={inboxListWidth ? { '--inbox-list-width': `${inboxListWidth}px` } : undefined}
-      >
-        <aside className={`inbox-list-panel${showMobileChat ? ' inbox-list-panel--hidden' : ''}`}>
-          <div className="inbox-toolbar">
-            <div className="toolbar-header">
-              <h2>Chats</h2>
-            </div>
-
-            <label className="search-field" htmlFor="conversation-search">
-              <Search aria-hidden="true" size={15} />
-              <input
-                id="conversation-search"
-                onChange={(event) => setSearchTerm(event.target.value)}
-                placeholder="Search conversations"
-                type="text"
-                value={searchTerm}
-              />
-            </label>
+    <div
+      className={`inbox-page-shell${isResizingInbox ? ' inbox-page-shell--resizing' : ''}`}
+      ref={inboxShellRef}
+      style={inboxListWidth ? { '--inbox-list-width': `${inboxListWidth}px` } : undefined}
+    >
+      <aside className={`inbox-list-panel${showMobileChat ? ' inbox-list-panel--hidden' : ''}`}>
+        <div className="inbox-toolbar">
+          <div className="toolbar-header">
+            <h2>Chats</h2>
+            <button
+              aria-label="Refresh chats"
+              className="icon-button"
+              disabled={!isLoggedIn || chatLoading}
+              onClick={handleRefreshChats}
+              title="Refresh chats"
+              type="button"
+            >
+              {chatLoading ? (
+                <LoaderCircle aria-hidden="true" className="spin" size={16} />
+              ) : (
+                <RefreshCw aria-hidden="true" size={16} />
+              )}
+            </button>
           </div>
+          <label className="search-field" htmlFor="conversation-search">
+            <Search aria-hidden="true" size={15} />
+            <input
+              id="conversation-search"
+              onChange={(event) => setSearchTerm(event.target.value)}
+              placeholder="Search conversations"
+              type="search"
+              value={searchTerm}
+            />
+          </label>
+        </div>
 
-          <div className="conversation-list">
-            {filteredConversations.length === 0 ? (
-              <div className="empty-state-inline">
-                <Search size={18} />
-                <p>No conversations match your search.</p>
-              </div>
-            ) : (
-              filteredConversations.map((conversation) => {
-                const lastMessage = conversation.messages[conversation.messages.length - 1]
-
-                return (
-                  <button
-                    className={`conversation-item${selectedId === conversation.id ? ' conversation-item--active' : ''}`}
-                    key={conversation.id}
-                    onClick={() => handleSelectConversation(conversation.id)}
-                    type="button"
-                  >
-                    <div className="avatar">{conversation.avatar}</div>
-                    <div className="conversation-copy">
-                      <div className="conversation-topline">
-                        <strong>{conversation.name}</strong>
-                        <span>{lastMessage?.time || 'Now'}</span>
-                      </div>
-                      <div className="conversation-preview-row">
-                        <p>{getPreviewText(lastMessage)}</p>
-                        {conversation.unread > 0 && <span className="unread-badge">{conversation.unread}</span>}
-                      </div>
-                    </div>
-                  </button>
-                )
-              })
-            )}
-          </div>
-        </aside>
-
-        <div
-          aria-label="Resize chat list width"
-          aria-orientation="vertical"
-          aria-valuemax={inboxMaxListWidth || undefined}
-          aria-valuemin={240}
-          aria-valuenow={inboxListWidth ? Math.round(inboxListWidth) : undefined}
-          className="inbox-resize-handle"
-          onKeyDown={handleResizeKeyDown}
-          onPointerCancel={handleResizeEnd}
-          onPointerDown={handleResizeStart}
-          onPointerMove={handleResizeMove}
-          onPointerUp={handleResizeEnd}
-          role="separator"
-          tabIndex={0}
-        />
-
-        <section className={`chat-panel${showMobileChat ? ' chat-panel--visible' : ''}`}>
-          <div className="chat-header">
-            <div className="chat-header-left">
-              <button
-                aria-label="Back to conversations"
-                className="back-button mobile-only"
-                onClick={() => setShowMobileChat(false)}
-                type="button"
-              >
-                <ArrowLeft size={18} />
-              </button>
-
-              <div className="avatar avatar--large">{selectedConversation.avatar}</div>
-              <div className="chat-contact-copy">
-                <strong>{selectedConversation.name}</strong>
-                <span>{selectedConversation.status}</span>
-                <small>{selectedConversation.phone}</small>
-              </div>
-            </div>
-
-          </div>
-
-          <div className="chat-thread" ref={messagesEndRef}>
-            {selectedConversation.messages.map((message, index) => {
-              const previousMessage = selectedConversation.messages[index - 1]
-              const showDate = !previousMessage || previousMessage.date !== message.date
-
-              return (
-                <div key={message.id}>
-                  {showDate && <div className="date-separator">{message.date}</div>}
-                  <MessageBubble message={message} />
-                </div>
-              )
-            })}
-          </div>
-
-          <div className="composer-panel">
-            <div className="composer-actions">
-              <div className="ai-toggle-group">
-                <span className="ai-status-label">{aiEnabled ? 'AI Enabled' : 'AI Disabled'}</span>
-                <button
-                  aria-label={aiEnabled ? 'Disable AI replies' : 'Enable AI replies'}
-                  className={`toggle${aiEnabled ? ' toggle--checked' : ''}`}
-                  onClick={() => setAiEnabled((enabled) => !enabled)}
-                  type="button"
-                >
-                  <span className="toggle-thumb" />
-                </button>
-              </div>
-
+        <div className="conversation-list">
+          {!statusLoaded ? (
+            <LoadingState label="Checking WhatsApp connection…" />
+          ) : !isLoggedIn ? (
+            <EmptyState
+              title="WhatsApp is not connected"
+              description="Connect WhatsApp to load conversations."
+            />
+          ) : chatLoading ? (
+            <LoadingState label="Loading chats…" />
+          ) : chatError ? (
+            <div className="inbox-list-error">
+              <ErrorState description={chatError} title="Could not load chats" />
               <button
                 className="button button--secondary button--small"
-                disabled={isGenerating || !aiEnabled}
-                onClick={handleGenerateReply}
+                onClick={handleRefreshChats}
                 type="button"
               >
-                {isGenerating ? <LoaderCircle className="spin" size={14} /> : <Sparkles size={14} />}
-                Generate Reply
+                Try again
               </button>
             </div>
+          ) : filteredChats.length === 0 ? (
+            <EmptyState
+              title={searchTerm ? 'No matching chats' : 'No WhatsApp chats found'}
+              description={
+                searchTerm
+                  ? 'Try another chat name or message.'
+                  : 'The backend did not return any conversations.'
+              }
+            />
+          ) : (
+            filteredChats.map((chat) => {
+              const name = getChatName(chat)
+              const preview = getMessagePreview(chat.lastMessage)
 
-            <div className="composer-box">
-              <button aria-label="Add emoji" className="icon-button" type="button">
-                <Smile size={16} />
-              </button>
-              <button aria-label="Attach file" className="icon-button" type="button">
-                <Paperclip size={16} />
-              </button>
-              <input
-                aria-label="Message composer"
-                onChange={(event) => setDraftMessage(event.target.value)}
-                onKeyDown={handleKeyDown}
-                placeholder="Type a message..."
-                type="text"
-                value={draftMessage}
-              />
-              {draftMessage.trim() && (
+              return (
                 <button
-                  className="button button--primary button--small"
-                  onClick={handleSendMessage}
+                  aria-current={selectedId === chat.id ? 'true' : undefined}
+                  className={`conversation-item${selectedId === chat.id ? ' conversation-item--active' : ''}`}
+                  key={chat.id}
+                  onClick={() => handleSelectChat(chat.id)}
                   type="button"
                 >
-                  <Send size={14} />
-                  Send
+                  <div aria-hidden="true" className="avatar">
+                    {getInitials(name) || <MessageCircle size={16} />}
+                  </div>
+                  <div className="conversation-copy">
+                    <div className="conversation-topline">
+                      <strong>{name}</strong>
+                      <span
+                        aria-label={chat.isGroup ? 'Group chat' : 'Personal chat'}
+                        className="conversation-kind"
+                        title={chat.isGroup ? 'Group chat' : 'Personal chat'}
+                      >
+                        {chat.isGroup ? (
+                          <UsersRound aria-hidden="true" size={13} />
+                        ) : (
+                          <MessageCircle aria-hidden="true" size={13} />
+                        )}
+                      </span>
+                      <span>
+                        {formatTime(chat.timestamp ?? chat.lastMessage?.timestamp)}
+                      </span>
+                    </div>
+                    <div className="conversation-preview-row">
+                      <p>{preview}</p>
+                      <span className="conversation-indicators">
+                        {chat.pinned && <Pin aria-label="Pinned" size={12} />}
+                        {chat.muted && <BellOff aria-label="Muted" size={12} />}
+                        {chat.unreadCount > 0 && (
+                          <span className="unread-badge">{chat.unreadCount}</span>
+                        )}
+                      </span>
+                    </div>
+                  </div>
                 </button>
+              )
+            })
+          )}
+        </div>
+      </aside>
+
+      <div
+        aria-label="Resize chat list width"
+        aria-orientation="vertical"
+        aria-valuemax={inboxMaxListWidth || undefined}
+        aria-valuemin={240}
+        aria-valuenow={inboxListWidth ? Math.round(inboxListWidth) : undefined}
+        className="inbox-resize-handle"
+        onKeyDown={handleResizeKeyDown}
+        onPointerCancel={handleResizeEnd}
+        onPointerDown={handleResizeStart}
+        onPointerMove={handleResizeMove}
+        onPointerUp={handleResizeEnd}
+        role="separator"
+        tabIndex={0}
+      />
+
+      <section className={`chat-panel${showMobileChat ? ' chat-panel--visible' : ''}`}>
+        {selectedChat ? (
+          <>
+            <header className="chat-header">
+              <div className="chat-header-left">
+                <button
+                  aria-label="Back to conversations"
+                  className="back-button mobile-only"
+                  onClick={() => {
+                    setShowMobileChat(false)
+                    setSearchParams((current) => {
+                      const next = new URLSearchParams(current)
+                      next.delete('chatId')
+                      return next
+                    })
+                  }}
+                  type="button"
+                >
+                  <ArrowLeft aria-hidden="true" size={18} />
+                </button>
+                <div aria-hidden="true" className="avatar avatar--large">
+                  {getInitials(getChatName(selectedChat)) || (
+                    <UsersRound size={18} />
+                  )}
+                </div>
+                <div className="chat-contact-copy">
+                  <strong>{getChatName(selectedChat)}</strong>
+                  <span>
+                    {selectedChat.isGroup ? 'Group conversation' : 'Personal conversation'}
+                  </span>
+                </div>
+              </div>
+              <div className="chat-header-tools">
+                <button
+                  aria-label="Refresh conversation"
+                  className="icon-button"
+                  disabled={selectedMessages.loading}
+                  onClick={retryMessages}
+                  title="Refresh conversation"
+                  type="button"
+                >
+                  {selectedMessages.loading ? (
+                    <LoaderCircle aria-hidden="true" className="spin" size={16} />
+                  ) : (
+                    <RefreshCw aria-hidden="true" size={16} />
+                  )}
+                </button>
+                <ConnectionBadge status={status} socketConnected={socketConnected} />
+              </div>
+            </header>
+
+            <div aria-live="polite" className="chat-thread" ref={messagesEndRef}>
+              {selectedMessages.loading ? (
+                <LoadingState label="Loading conversation…" />
+              ) : selectedMessages.error ? (
+                <div className="chat-history-error">
+                  <ErrorState
+                    description={selectedMessages.error}
+                    title="Could not load messages"
+                  />
+                  <button
+                    className="button button--secondary button--small"
+                    onClick={retryMessages}
+                    type="button"
+                  >
+                    Try again
+                  </button>
+                </div>
+              ) : selectedMessages.items.length === 0 ? (
+                <EmptyState
+                  title="No messages in this chat"
+                  description="The backend returned no message history for this conversation."
+                />
+              ) : (
+                selectedMessages.items.map((message, index, items) => {
+                  const previousDate = index
+                    ? formatDate(items[index - 1].timestamp)
+                    : ''
+                  const currentDate = formatDate(message.timestamp)
+
+                  return (
+                    <div key={message.id}>
+                      {currentDate !== previousDate && (
+                        <div className="date-separator">{currentDate}</div>
+                      )}
+                      <MessageBubble message={message} />
+                    </div>
+                  )
+                })
               )}
             </div>
 
-            {generatedReply && (
-              <div className="generated-reply-draft">
-                <div className="generated-reply-header">
-                  <Sparkles size={14} />
-                  <span>AI draft</span>
-                </div>
-
-                <textarea
-                  onChange={(event) => setGeneratedReply(event.target.value)}
-                  rows={4}
-                  value={generatedReply}
-                />
-
-                <div className="generated-reply-actions">
-                  <button className="button button--secondary button--small" onClick={handleGenerateReply} type="button">
-                    Regenerate
-                  </button>
-                  <button className="button button--primary button--small" onClick={handleSendGeneratedReply} type="button">
-                    Send
-                  </button>
-                </div>
+            <div className="composer-panel">
+              <div className="composer-unavailable" role="note">
+                <strong>AI auto-replies are managed by WhatsApp backend.</strong>
+                <span>
+                  Sending messages from Conversa is unavailable because the backend
+                  does not currently expose a send-message API.
+                </span>
               </div>
-            )}
-
-            <div className="composer-status-row">
-              <span className="composer-status"><Check size={13} /> {aiEnabled ? 'AI enabled' : 'AI disabled'}</span>
             </div>
+          </>
+        ) : chatLoading ? (
+          <div className="chat-panel-empty">
+            <LoadingState label="Loading chats…" />
           </div>
-        </section>
-      </div>
-    </>
+        ) : (
+          <div className="chat-panel-empty">
+            <EmptyState
+              title={
+                requestedChatId
+                  ? 'No conversation found for this contact'
+                  : 'Select a conversation'
+              }
+              description={
+                requestedChatId
+                  ? 'This contact is not present in the backend chat list.'
+                  : 'Choose a WhatsApp chat to view its recent messages.'
+              }
+            />
+          </div>
+        )}
+      </section>
+    </div>
   )
 }

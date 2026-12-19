@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Toaster } from 'react-hot-toast'
+import { WhatsappProvider } from '../../features/auth/context/WhatsappContext.jsx'
 import { ThemeContext } from './theme'
 
 export function AppProviders({ children }) {
@@ -57,7 +58,7 @@ export function AppProviders({ children }) {
 
   return (
     <ThemeContext.Provider value={{ themeMode, setThemeMode, effectiveTheme }}>
-      {children}
+      <WhatsappProvider>{children}</WhatsappProvider>
       <Toaster
         position="bottom-right"
         toastOptions={{

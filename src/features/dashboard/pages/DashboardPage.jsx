@@ -8,7 +8,6 @@ import {
   MessagesSquare,
   ShieldCheck,
   Sparkles,
-  Wand2,
 } from 'lucide-react'
 import { useState } from 'react'
 
@@ -32,11 +31,6 @@ const featureItems = [
     icon: Bot,
     title: 'Custom AI Instructions',
     description: 'Define how your assistant speaks, what tone it uses and how it responds to different situations.',
-  },
-  {
-    icon: Wand2,
-    title: 'Message Studio',
-    description: 'Draft tailored messages for follow-ups, confirmations, onboarding and other common workflows.',
   },
   {
     icon: ShieldCheck,
@@ -197,7 +191,7 @@ export function DashboardPage() {
           </div>
         </div>
 
-        <div className="hero-visual" aria-label="Conversa messaging preview">
+        <div className="hero-visual" aria-label="WhatsApp connection preview">
           <div className="mockup-card">
             <div className="mockup-header">
               <span className="mockup-dot" />
@@ -206,31 +200,16 @@ export function DashboardPage() {
             </div>
 
             <div className="mockup-body">
-              <aside className="mockup-sidebar">
-                <div className="mockup-avatar">C</div>
-                <div className="mockup-thread active">
-                  <span>Rina</span>
-                  <small>2 new</small>
-                </div>
-                <div className="mockup-thread">
-                  <span>Maya</span>
-                </div>
-              </aside>
-
-              <div className="mockup-chat">
-                <div className="chat-header-row">
-                  <strong>Rina Patel</strong>
-                  <span>Online</span>
-                </div>
-
-                <div className="chat-bubble-row">
-                  <div className="chat-bubble them">Hi! I wanted to follow up on the design notes.</div>
-                </div>
-                <div className="chat-bubble-row self">
-                  <div className="chat-bubble me">Absolutely — I’ll send an updated version soon.</div>
-                </div>
-                <div className="ai-suggestion">
-                  <Sparkles size={14} /> AI suggested reply
+              <div className="mockup-connection-preview">
+                <span className="mockup-connection-icon">
+                  <MessageSquareText aria-hidden="true" size={24} />
+                </span>
+                <strong>Your WhatsApp workspace</strong>
+                <p>Connect an account to see your contacts and conversations here.</p>
+                <div className="mockup-connection-lines" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
                 </div>
               </div>
             </div>

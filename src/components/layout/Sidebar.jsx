@@ -2,6 +2,7 @@ import { MessageCircle, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import { APP_CONFIG } from '../../constants/appConfig'
 import { NAVIGATION_ITEMS } from '../../constants/navigation'
+import { useWhatsapp } from '../../features/auth/hooks/useWhatsapp'
 
 export function Sidebar({
   isCollapsed,
@@ -9,6 +10,11 @@ export function Sidebar({
   onNavigate,
   onToggleCollapse,
 }) {
+  const { isLoggedIn, status } = useWhatsapp()
+  const statusLabel = isLoggedIn
+    ? 'WhatsApp connected'
+    : status.replaceAll('_', ' ').toLowerCase()
+
   return (
     <aside
       aria-label="Main navigation"
@@ -50,8 +56,8 @@ export function Sidebar({
       </nav>
 
       <div className="sidebar-footer">
-        <span className="status-indicator" />
-        {!isCollapsed && <span>Workspace ready</span>}
+        <span className={`status-indicator${isLoggedIn ? ' status-indicator--connected' : ''}`} />
+        {!isCollapsed && <span>{statusLabel}</span>}
       </div>
       <button
         aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
