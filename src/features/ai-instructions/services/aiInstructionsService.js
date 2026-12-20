@@ -49,6 +49,23 @@ export async function saveAiInstructions(profile, { create = false } = {}) {
     : updateAiInstructions(profile)
 }
 
+export async function generateAiPreview({ profile, sampleMessage }) {
+  const { data } = await axiosInstance.post(API_ENDPOINTS.chatPreview, {
+    profile,
+    sampleMessage,
+  })
+
+  if (
+    data?.success !== true ||
+    typeof data.reply !== 'string' ||
+    !data.reply.trim()
+  ) {
+    throw new Error(data?.message || 'The preview response was invalid.')
+  }
+
+  return data.reply.trim()
+}
+
 export async function deleteAiInstructions() {
   const { data } = await axiosInstance.delete(API_ENDPOINTS.aiInstructions)
 

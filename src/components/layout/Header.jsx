@@ -1,5 +1,7 @@
 import {
   LogIn,
+  LogOut,
+  LoaderCircle,
   Menu,
   MessageCircle,
   MoonStar,
@@ -8,7 +10,8 @@ import {
   SunMedium,
 } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import toast from "react-hot-toast";
+import { Link, useNavigate } from "react-router-dom";
 import { useTheme } from "../../app/providers/theme";
 import { useWhatsapp } from "../../features/auth/hooks/useWhatsapp";
 
@@ -20,13 +23,24 @@ const THEME_OPTIONS = [
 
 export function Header({ onMenuClick }) {
   const { effectiveTheme, setThemeMode, themeMode } = useTheme();
-  const { isLoggedIn, status } = useWhatsapp();
+  const { isLoggedIn, isLoggingOut, logout, status } = useWhatsapp();
+  const navigate = useNavigate();
   const [isThemeMenuOpen, setIsThemeMenuOpen] = useState(false);
   const statusLabel = isLoggedIn
     ? "WhatsApp connected"
     : status === "QR_REQUIRED"
       ? "QR code required"
       : status.replaceAll("_", " ").toLowerCase();
+
+  const handleLogout = async () => {
+    try {
+      await logout();
+      toast.success("WhatsApp logged out.");
+      navigate("/login", { replace: true });
+    } catch (error) {
+      toast.error(error.message || "Unable to log out from WhatsApp.");
+    }
+  };
 
   return (
     <header className="app-header">
@@ -100,16 +114,32 @@ export function Header({ onMenuClick }) {
           )}
         </div>
 
-        {isLoggedIn ? (
-          <div className="profile-pill">
-            <span
-              aria-label="WhatsApp account connected"
-              className="user-avatar"
+        {isLoggedIn || isLoggingOut ? (
+          <>
+            <div className="profile-pill">
+              <span
+                aria-label="WhatsApp account connected"
+                className="user-avatar"
+              >
+                <MessageCircle aria-hidden="true" size={15} />
+              </span>
+              <span className="profile-name">WhatsApp</span>
+            </div>
+            <button
+              aria-label="Log out from WhatsApp"
+              className="icon-button logout-button"
+              disabled={isLoggingOut}
+              onClick={handleLogout}
+              title={isLoggingOut ? "Logging out…" : "Log out from WhatsApp"}
+              type="button"
             >
-              <MessageCircle aria-hidden="true" size={15} />
-            </span>
-            <span className="profile-name">WhatsApp</span>
-          </div>
+              {isLoggingOut ? (
+                <LoaderCircle aria-hidden="true" className="spin" size={17} />
+              ) : (
+                <LogOut aria-hidden="true" size={18} />
+              )}
+            </button>
+          </>
         ) : (
           <Link
             aria-label="Log in with WhatsApp"

@@ -97,6 +97,25 @@ const sortMessages = (messages) =>
       getTimestamp(first.timestamp) - getTimestamp(second.timestamp),
   )
 
+const mergeMessages = (...messageLists) => {
+  const seenIds = new Set()
+  const merged = []
+
+  for (const messages of messageLists) {
+    for (const message of messages || []) {
+      if (message.id && seenIds.has(message.id)) {
+        continue
+      }
+      if (message.id) {
+        seenIds.add(message.id)
+      }
+      merged.push(message)
+    }
+  }
+
+  return sortMessages(merged)
+}
+
 function MessageBubble({ message }) {
   const mediaLabel = message.type
     ? `${message.type.charAt(0).toUpperCase()}${message.type.slice(1)} attachment`
@@ -154,6 +173,7 @@ export function InboxPage() {
     status,
     statusLoaded,
     subscribeToChatState,
+    subscribeToWhatsappMessages,
   } = useWhatsapp()
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedChatId = searchParams.get('chatId') || ''
@@ -184,8 +204,9 @@ export function InboxPage() {
   const [isResizingInbox, setIsResizingInbox] = useState(false)
   const inboxShellRef = useRef(null)
   const resizeStartRef = useRef(null)
-  const messagesEndRef = useRef(null)
+  const chatThreadRef = useRef(null)
   const messageCache = useRef(new Map())
+  const loadedMessageChats = useRef(new Set())
   const selectedIdRef = useRef(requestedChatId)
   const chatLoading = isLoggedIn && (!hasLoadedChats || isRefreshingChats)
 
@@ -213,7 +234,7 @@ export function InboxPage() {
             setMessageState({
               chatId: firstChatId,
               items: cachedMessages || [],
-              loading: !cachedMessages,
+              loading: !loadedMessageChats.current.has(firstChatId),
               error: '',
             })
           }
@@ -238,6 +259,7 @@ export function InboxPage() {
   useEffect(() => {
     if (!isLoggedIn) {
       messageCache.current.clear()
+      loadedMessageChats.current.clear()
     }
   }, [isLoggedIn])
 
@@ -266,11 +288,99 @@ export function InboxPage() {
   }, [isLoggedIn, socketConnected, subscribeToChatState])
 
   useEffect(() => {
-    if (!isLoggedIn || !selectedId || !chats.some((chat) => chat.id === selectedId)) {
+    if (!isLoggedIn || !socketConnected) {
       return undefined
     }
 
-    if (messageCache.current.has(selectedId)) {
+    return subscribeToWhatsappMessages((payload) => {
+      const { chatId, message } = payload || {}
+      if (
+        typeof chatId !== 'string' ||
+        !chatId ||
+        !message ||
+        typeof message.id !== 'string'
+      ) {
+        return
+      }
+
+      const cachedMessages = messageCache.current.get(chatId) || []
+      const updatedMessages = mergeMessages(cachedMessages, [message])
+      messageCache.current.set(chatId, updatedMessages)
+
+      if (selectedIdRef.current === chatId) {
+        setMessageState((current) => {
+          if (current.chatId !== chatId) {
+            return current
+          }
+
+          return {
+            chatId,
+            items: mergeMessages(current.items, [message]),
+            loading: false,
+            error: '',
+          }
+        })
+      }
+
+      const isChatVisible =
+        selectedIdRef.current === chatId &&
+        (window.innerWidth > 767 || showMobileChat)
+      const timestamp = message.timestamp ?? Math.floor(Date.now() / 1000)
+
+      setChats((current) => {
+        const existingChat = current.find((chat) => chat.id === chatId)
+        const incoming = message.fromMe !== true
+        const updatedChat = existingChat
+          ? {
+              ...existingChat,
+              lastMessage: message,
+              timestamp,
+              unreadCount:
+                incoming && !isChatVisible
+                  ? (existingChat.unreadCount || 0) + 1
+                  : existingChat.unreadCount,
+            }
+          : {
+              id: chatId,
+              name: chatId,
+              isGroup: chatId.endsWith('@g.us'),
+              unreadCount: incoming && !isChatVisible ? 1 : 0,
+              lastMessage: message,
+              timestamp,
+              archived: false,
+              pinned: false,
+              muted: false,
+              aiMode: 'AI_RESPONSE',
+              aiHandoff: false,
+            }
+
+        return [
+          updatedChat,
+          ...current.filter((chat) => chat.id !== chatId),
+        ].sort(
+          (first, second) =>
+            getTimestamp(second.timestamp ?? second.lastMessage?.timestamp) -
+            getTimestamp(first.timestamp ?? first.lastMessage?.timestamp),
+        )
+      })
+    })
+  }, [
+    isLoggedIn,
+    showMobileChat,
+    socketConnected,
+    subscribeToWhatsappMessages,
+  ])
+
+  useEffect(() => {
+    if (
+      !isLoggedIn ||
+      !hasLoadedChats ||
+      !selectedId
+    ) {
+      return undefined
+    }
+
+    if (loadedMessageChats.current.has(selectedId)) {
       return undefined
     }
 
@@ -279,19 +389,25 @@ export function InboxPage() {
     fetchChatMessages(selectedId, controller.signal)
       .then(sortMessages)
       .then((items) => {
-        messageCache.current.set(selectedId, items)
+        const mergedItems = mergeMessages(
+          items,
+          messageCache.current.get(selectedId),
+        )
+        messageCache.current.set(selectedId, mergedItems)
+        loadedMessageChats.current.add(selectedId)
         setMessageState({
           chatId: selectedId,
-          items,
+          items: mergedItems,
           loading: false,
           error: '',
         })
       })
       .catch((error) => {
         if (!controller.signal.aborted) {
+          const cachedMessages = messageCache.current.get(selectedId) || []
           setMessageState({
             chatId: selectedId,
-            items: [],
+            items: cachedMessages,
             loading: false,
             error: error.message,
           })
@@ -299,13 +415,16 @@ export function InboxPage() {
       })
 
     return () => controller.abort()
-  }, [chats, isLoggedIn, selectedId, messageReloadKey])
+  }, [hasLoadedChats, isLoggedIn, selectedId, messageReloadKey])
 
   useEffect(() => {
-    if (messagesEndRef.current) {
-      messagesEndRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' })
+    if (chatThreadRef.current) {
+      chatThreadRef.current.scrollTo({
+        top: chatThreadRef.current.scrollHeight,
+        behavior: 'smooth',
+      })
     }
-  }, [messageState.items.length, selectedId])
+  }, [messageState.items, selectedId])
 
   const filteredChats = useMemo(() => {
     const query = searchTerm.trim().toLocaleLowerCase()
@@ -346,7 +465,7 @@ export function InboxPage() {
     setMessageState({
       chatId,
       items: cachedMessages || [],
-      loading: !cachedMessages,
+      loading: !loadedMessageChats.current.has(chatId),
       error: '',
     })
     setSearchParams((current) => {
@@ -415,6 +534,7 @@ export function InboxPage() {
 
   const retryMessages = () => {
     messageCache.current.delete(selectedId)
+    loadedMessageChats.current.delete(selectedId)
     setMessageState({
       chatId: selectedId,
       items: [],
@@ -475,10 +595,10 @@ export function InboxPage() {
 
     try {
       const message = await sendChatMessage(selectedChat.id, body)
-      const items = sortMessages([
-        ...(messageCache.current.get(selectedChat.id) || selectedMessages.items),
-        message,
-      ])
+      const items = mergeMessages(
+        messageCache.current.get(selectedChat.id) || selectedMessages.items,
+        [message],
+      )
       messageCache.current.set(selectedChat.id, items)
       setMessageState({
         chatId: selectedChat.id,
@@ -671,20 +791,39 @@ export function InboxPage() {
                     {getInitials(name) || <MessageCircle size={16} />}
                   </div>
                   <div className="conversation-copy">
-                    <div className="conversation-topline">
-                      <strong>{name}</strong>
-                      {(chat.aiHandoff || chat.aiMode === 'AI_RESPONSE') && (
-                        <span
-                          className={`chat-ai-indicator${chat.aiHandoff ? ' chat-ai-indicator--handoff' : ''}`}
-                          title={
-                            chat.aiHandoff
-                              ? 'AI handed this conversation off'
-                              : 'AI is responding'
-                          }
-                        >
-                          {chat.aiHandoff ? 'Handoff' : 'AI'}
+                    <div className="conversation-details">
+                      <div className="conversation-topline">
+                        <strong>{name}</strong>
+                      </div>
+                      <div className="conversation-preview-row">
+                        <p>{preview}</p>
+                        <span className="conversation-indicators">
+                          {chat.pinned && <Pin aria-label="Pinned" size={12} />}
+                          {chat.muted && <BellOff aria-label="Muted" size={12} />}
+                          {chat.unreadCount > 0 && (
+                            <span className="unread-badge">{chat.unreadCount}</span>
+                          )}
                         </span>
-                      )}
+                      </div>
+                    </div>
+                    <div className="conversation-status-column">
+                      <time className="conversation-time">
+                        {formatTime(chat.timestamp ?? chat.lastMessage?.timestamp)}
+                      </time>
+                      <span className="conversation-ai-slot">
+                        {(chat.aiHandoff || chat.aiMode === 'AI_RESPONSE') && (
+                          <span
+                            className={`chat-ai-indicator${chat.aiHandoff ? ' chat-ai-indicator--handoff' : ''}`}
+                            title={
+                              chat.aiHandoff
+                                ? 'AI handed this conversation off'
+                                : 'AI is responding'
+                            }
+                          >
+                            {chat.aiHandoff ? 'Handoff' : 'AI'}
+                          </span>
+                        )}
+                      </span>
                       <span
                         aria-label={chat.isGroup ? 'Group chat' : 'Personal chat'}
                         className="conversation-kind"
@@ -694,19 +833,6 @@ export function InboxPage() {
                           <UsersRound aria-hidden="true" size={13} />
                         ) : (
                           <MessageCircle aria-hidden="true" size={13} />
-                        )}
-                      </span>
-                      <span>
-                        {formatTime(chat.timestamp ?? chat.lastMessage?.timestamp)}
-                      </span>
-                    </div>
-                    <div className="conversation-preview-row">
-                      <p>{preview}</p>
-                      <span className="conversation-indicators">
-                        {chat.pinned && <Pin aria-label="Pinned" size={12} />}
-                        {chat.muted && <BellOff aria-label="Muted" size={12} />}
-                        {chat.unreadCount > 0 && (
-                          <span className="unread-badge">{chat.unreadCount}</span>
                         )}
                       </span>
                     </div>
@@ -785,7 +911,7 @@ export function InboxPage() {
               </div>
             </header>
 
-            <div aria-live="polite" className="chat-thread" ref={messagesEndRef}>
+            <div aria-live="polite" className="chat-thread" ref={chatThreadRef}>
               {selectedMessages.loading ? (
                 <LoadingState label="Loading conversation…" />
               ) : selectedMessages.error ? (

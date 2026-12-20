@@ -11,6 +11,7 @@ export function WhatsappProvider({ children }) {
   const [status, setStatus] = useState("INITIALIZING");
   const [statusLoaded, setStatusLoaded] = useState(false);
   const [socketConnected, setSocketConnected] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [statusError, setStatusError] = useState("");
   const [socketError, setSocketError] = useState("");
   const socketStatusRevision = useRef(0);
@@ -23,6 +24,15 @@ export function WhatsappProvider({ children }) {
 
     socket.on("chat-ai-state", listener);
     return () => socket.off("chat-ai-state", listener);
+  }, []);
+  const subscribeToWhatsappMessages = useCallback((listener) => {
+    const socket = socketRef.current;
+    if (!socket) {
+      return () => {};
+    }
+
+    socket.on("whatsapp-message", listener);
+    return () => socket.off("whatsapp-message", listener);
   }, []);
 
   const refreshStatus = useCallback(async (signal) => {
@@ -82,6 +92,32 @@ export function WhatsappProvider({ children }) {
           error.message ||
           "Unable to reconnect WhatsApp.",
       );
+    }
+  }, []);
+
+  const logout = useCallback(async () => {
+    setIsLoggingOut(true);
+    setStatusError("");
+
+    try {
+      const { data } = await axiosInstance.post(API_ENDPOINTS.whatsappLogout);
+
+      if (data?.success !== true || typeof data.status !== "string") {
+        throw new Error("The WhatsApp logout response was invalid.");
+      }
+
+      setStatus(normalizeStatus(data.status));
+      setQrCode("");
+      setStatusLoaded(true);
+    } catch (error) {
+      const message =
+        error.response?.data?.message ||
+        error.message ||
+        "Unable to log out from WhatsApp.";
+      setStatusError(message);
+      throw new Error(message, { cause: error });
+    } finally {
+      setIsLoggingOut(false);
     }
   }, []);
 
@@ -174,22 +210,28 @@ export function WhatsappProvider({ children }) {
         !statusLoaded ||
         status === "INITIALIZING" ||
         status === "AUTHENTICATED",
+      isLoggingOut,
+      logout,
       qrCode,
       reconnect,
       refreshStatus,
       requiresQr: status === "QR_REQUIRED",
       socketConnected,
       subscribeToChatState,
+      subscribeToWhatsappMessages,
       status,
       statusLoaded,
     }),
     [
       connectionError,
+      isLoggingOut,
+      logout,
       qrCode,
       reconnect,
       refreshStatus,
       socketConnected,
       subscribeToChatState,
+      subscribeToWhatsappMessages,
       status,
       statusLoaded,
     ],

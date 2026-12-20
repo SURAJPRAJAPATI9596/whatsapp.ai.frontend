@@ -12,6 +12,7 @@ import {
 } from './routePages'
 import {
   fetchAiInstructions,
+  generateAiPreview,
   saveAiInstructions,
 } from '../features/ai-instructions/services/aiInstructionsService'
 
@@ -24,6 +25,7 @@ const loadPage = (Page, label) => (
 const loadAiInstructionsPage = () => (
   <Suspense fallback={<LoadingState label="Loading instructions…" />}>
     <AiInstructionsPage
+      onGeneratePreview={generateAiPreview}
       onLoadProfile={fetchAiInstructions}
       onSaveProfile={saveAiInstructions}
     />
