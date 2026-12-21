@@ -116,11 +116,17 @@ const mergeMessages = (...messageLists) => {
   return sortMessages(merged)
 }
 
-function MessageBubble({ message }) {
+function MessageBubble({ message, isGroup }) {
   const mediaLabel = message.type
     ? `${message.type.charAt(0).toUpperCase()}${message.type.slice(1)} attachment`
     : 'Media attachment'
   const hasText = typeof message.body === 'string' && message.body.length > 0
+  const senderName = message.fromMe
+    ? 'You'
+    : message.senderName ||
+      (typeof message.sender === 'string'
+        ? message.sender.split('@')[0]
+        : 'Group participant')
   const timestamp = getTimestamp(message.timestamp)
   const dateTime =
     timestamp && Number.isFinite(new Date(timestamp).getTime())
@@ -130,6 +136,7 @@ function MessageBubble({ message }) {
   return (
     <div className={`message-row message-row--${message.fromMe ? 'me' : 'them'}`}>
       <article className="message-bubble">
+        {isGroup && <span className="message-sender">{senderName}</span>}
         {message.hasMedia && (
           <div className="message-media">
             <MessageCircle aria-hidden="true" size={17} />
@@ -945,7 +952,10 @@ export function InboxPage() {
                       {currentDate !== previousDate && (
                         <div className="date-separator">{currentDate}</div>
                       )}
-                      <MessageBubble message={message} />
+                      <MessageBubble
+                        isGroup={selectedChat.isGroup}
+                        message={message}
+                      />
                     </div>
                   )
                 })
