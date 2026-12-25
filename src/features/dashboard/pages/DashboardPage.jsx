@@ -25,6 +25,7 @@ import {
 import { HOME_DEMO_DATA } from '../data/homeDemoData'
 import { HOME_SOCIAL_LINKS } from '../data/homeFooterConfig'
 import { HOME_LEGAL_DOCUMENTS } from '../data/homeLegalDrafts'
+import { LoadingDots } from '../../../components/common/LoadingDots'
 import './HomePage.css'
 
 const currentYear = new Date().getFullYear()
@@ -344,9 +345,10 @@ export function DashboardPage() {
           </p>
         )}
         {reviewsLoading ? (
-          <p className="home-review-empty" role="status">
-            Loading reviews…
-          </p>
+          <div className="home-review-empty" role="status">
+            <LoadingDots />
+            <span>Loading reviews…</span>
+          </div>
         ) : (
           <div className="home-reviews-grid">
             {reviews.length ? (
@@ -515,7 +517,11 @@ export function DashboardPage() {
       <footer className="home-footer">
         <div className="home-footer-brand">
           <div className="footer-brand-mark" aria-hidden="true">
-            <MessageCircle size={20} strokeWidth={2} />
+            <img
+              alt=""
+              className="footer-logo-image"
+              src="/brandLogo.png"
+            />
           </div>
           <div>
             <strong>Conversa</strong>

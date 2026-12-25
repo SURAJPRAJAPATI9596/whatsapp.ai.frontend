@@ -1,14 +1,13 @@
 import {
   LoaderCircle,
   LogOut,
-  MessageCircle,
   Monitor,
   MoonStar,
   PanelLeftClose,
   PanelLeftOpen,
   SunMedium,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useTheme } from "../../app/providers/theme";
@@ -34,6 +33,16 @@ export function Sidebar({
   const { logout: logoutAccount, user } = useAuth();
   const [isThemeMenuOpen, setIsThemeMenuOpen] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+
+  useEffect(() => {
+    if (!showLogoutConfirm) return undefined;
+    const handleEscape = (event) => {
+      if (event.key === "Escape") setShowLogoutConfirm(false);
+    };
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [showLogoutConfirm]);
   const navigate = useNavigate();
   const accountName =
     user?.displayName?.trim() || user?.email || "Your account";
@@ -57,6 +66,7 @@ export function Sidebar({
   const ThemeIcon = effectiveTheme === "dark" ? MoonStar : SunMedium;
 
   const handleAccountLogout = async () => {
+    setShowLogoutConfirm(false);
     setIsSigningOut(true);
     try {
       await logoutAccount();
@@ -84,8 +94,12 @@ export function Sidebar({
         .join(" ")}
     >
       <div className="sidebar-brand">
-        <span aria-hidden="true" className="brand-mark">
-          <MessageCircle size={20} strokeWidth={2.2} />
+        <span aria-hidden="true" className="brand-mark brand-mark--logo">
+          <img
+            alt=""
+            className="brand-logo-image"
+            src="/brandLogo.png"
+          />
         </span>
         {!isCollapsed && <span className="brand-name">{APP_CONFIG.name}</span>}
       </div>
@@ -170,7 +184,7 @@ export function Sidebar({
             aria-label={isSigningOut ? "Signing out" : "Sign out"}
             className="sidebar-logout-button"
             disabled={isSigningOut}
-            onClick={handleAccountLogout}
+            onClick={() => setShowLogoutConfirm(true)}
             title={isSigningOut ? "Signing out…" : "Sign out"}
             type="button"
           >
@@ -195,6 +209,93 @@ export function Sidebar({
           </button>
         </div>
       </div>
+{showLogoutConfirm && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 100,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            background: "rgba(0, 0, 0, 0.5)",
+          }}
+          onClick={() => setShowLogoutConfirm(false)}
+        >
+          <div
+            style={{
+              background: "var(--color-surface)",
+              borderRadius: "16px",
+              padding: "24px",
+              maxWidth: "320px",
+              width: "90%",
+              boxShadow: "0 8px 32px rgba(0, 0, 0, 0.2)",
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3
+              style={{
+                margin: "0 0 8px",
+                fontSize: "16px",
+                fontWeight: 600,
+                color: "var(--color-text)",
+              }}
+            >
+              Sign out?
+            </h3>
+            <p
+              style={{
+                margin: "0 0 20px",
+                fontSize: "13px",
+                color: "var(--color-text-muted)",
+                lineHeight: 1.5,
+              }}
+            >
+              Are you sure you want to sign out of your account?
+            </p>
+            <div
+              style={{
+                display: "flex",
+                gap: "8px",
+                justifyContent: "flex-end",
+              }}
+            >
+              <button
+                style={{
+                  padding: "8px 16px",
+                  borderRadius: "10px",
+                  border: "1px solid var(--color-border)",
+                  background: "var(--color-surface)",
+                  color: "var(--color-text)",
+                  fontSize: "13px",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+                onClick={() => setShowLogoutConfirm(false)}
+                type="button"
+              >
+                Cancel
+              </button>
+              <button
+                style={{
+                  padding: "8px 16px",
+                  borderRadius: "10px",
+                  border: "none",
+                  background: "var(--color-danger)",
+                  color: "white",
+                  fontSize: "13px",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+                onClick={handleAccountLogout}
+                type="button"
+              >
+                Sign out
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </aside>
   );
 }

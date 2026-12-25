@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { MessageCircle } from "lucide-react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { LoadingState } from "../../../components/common/LoadingState";
 import { useAuth } from "../hooks/useAuth";
@@ -41,8 +40,12 @@ export function RegisterPage() {
         <Link className="login-back-link" to="/login">
           <span>Already have an account? Sign in</span>
         </Link>
-        <div className="login-brand-mark" aria-hidden="true">
-          <MessageCircle size={24} />
+        <div className="login-brand-mark login-brand-mark--logo" aria-hidden="true">
+          <img
+            alt=""
+            className="login-logo-image"
+            src="/brandLogo.png"
+          />
         </div>
         <p className="page-eyebrow">GET STARTED</p>
         <h1 className="login-title" id="register-title">

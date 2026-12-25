@@ -17,6 +17,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useBlocker } from 'react-router-dom'
 import { PageHeader } from '../../../components/common/PageHeader'
+import { LoadingDots } from '../../../components/common/LoadingDots'
 import { useWhatsapp } from '../../auth/hooks/useWhatsapp'
 import { fetchContacts } from '../../contacts/services/contactService'
 import {
@@ -665,8 +666,8 @@ export function AiInstructionsPage({
 
         {isLoadingProfile ? (
           <div className="card personalization-loading" role="status">
-            <LoaderCircle aria-hidden="true" className="spin" size={20} />
-            Loading your personalization profile…
+            <LoadingDots />
+            <span>Loading your personalization profile…</span>
           </div>
         ) : (
           <>
@@ -1204,8 +1205,8 @@ export function AiInstructionsPage({
                   </div>
                 ) : areContactsLoading ? (
                   <div className="personalization-contact-empty" role="status">
-                    <LoaderCircle aria-hidden="true" className="spin" size={18} />
-                    Loading contacts and groups…
+                    <LoadingDots />
+                    <span>Loading contacts and groups…</span>
                   </div>
                 ) : contactsError ? (
                   <div className="personalization-contact-empty personalization-contact-empty--error">

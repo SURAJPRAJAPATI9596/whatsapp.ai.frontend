@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { MessageCircle } from "lucide-react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { LoadingState } from "../../../components/common/LoadingState";
@@ -40,8 +39,12 @@ export function LoginPage() {
   return (
     <main className="login-page">
       <section aria-labelledby="login-title" className="login-card">
-        <div className="login-brand-mark" aria-hidden="true">
-          <MessageCircle size={24} />
+        <div className="login-brand-mark login-brand-mark--logo" aria-hidden="true">
+          <img
+            alt=""
+            className="login-logo-image"
+            src="/brandLogo.png"
+          />
         </div>
         <p className="page-eyebrow">YOUR CONVERSA ACCOUNT</p>
         <h1 className="login-title" id="login-title">

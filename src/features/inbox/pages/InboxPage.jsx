@@ -791,7 +791,7 @@ export function InboxPage() {
             <div className="inbox-list-error">
               <ErrorState description={chatError} title="Could not load chats" />
               <button
-                className="button button--secondary button--small"
+                className="button button--secondary"
                 onClick={handleRefreshChats}
                 type="button"
               >
@@ -966,7 +966,7 @@ export function InboxPage() {
                     title="Could not load messages"
                   />
                   <button
-                    className="button button--secondary button--small"
+                    className="button button--secondary"
                     onClick={retryMessages}
                     type="button"
                   >

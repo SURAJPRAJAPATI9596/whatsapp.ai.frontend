@@ -109,7 +109,7 @@ export function ContactsPage() {
           <div className="contacts-load-error">
             <ErrorState description={error} title="Could not load contacts" />
             <button
-              className="button button--secondary button--small"
+              className="button button--secondary"
               onClick={() => {
                 setHasLoaded(false);
                 setReloadKey((key) => key + 1);

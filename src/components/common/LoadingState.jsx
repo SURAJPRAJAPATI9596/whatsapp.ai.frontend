@@ -1,9 +1,9 @@
-import { Spinner } from '../ui/Spinner'
+import { LoadingDots } from './LoadingDots'
 
 export function LoadingState({ label = 'Loading' }) {
   return (
     <div aria-live="polite" className="state-message">
-      <Spinner />
+      <LoadingDots />
       <span>{label}</span>
     </div>
   )
