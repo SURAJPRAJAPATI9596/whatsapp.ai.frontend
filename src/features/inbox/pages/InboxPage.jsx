@@ -24,6 +24,7 @@ import {
   sendChatMessage,
   updateChatAiMode,
 } from '../services/chatService'
+import { fetchContacts } from '../../contacts/services/contactService'
 
 const getTimestamp = (value) => {
   if (value == null || value === '') {
@@ -161,10 +162,17 @@ function MessageBubble({ message, isGroup }) {
 function ConnectionBadge({ status, socketConnected }) {
   const isConnected = status === 'CONNECTED'
   const label = isConnected ? 'WhatsApp connected' : status.replaceAll('_', ' ')
+  const statusClass = isConnected
+    ? ' inbox-connection-badge--connected'
+    : status === 'AUTH_FAILURE'
+      ? ' inbox-connection-badge--error'
+      : status === 'INITIALIZING' || status === 'AUTHENTICATED' || status === 'QR_REQUIRED'
+        ? ' inbox-connection-badge--pending'
+        : ' inbox-connection-badge--disconnected'
 
   return (
     <span
-      className={`inbox-connection-badge${isConnected ? ' inbox-connection-badge--connected' : ''}`}
+      className={`inbox-connection-badge${statusClass}`}
       title={`WhatsApp: ${label}${socketConnected ? ' · realtime socket connected' : ''}`}
     >
       <span aria-hidden="true" className="inbox-connection-dot" />
@@ -225,15 +233,45 @@ export function InboxPage() {
     const controller = new AbortController()
 
     fetchChats(controller.signal)
-      .then((result) => {
+      .then(async (result) => {
         const sortedChats = [...result].sort(
           (first, second) =>
             getTimestamp(second.timestamp ?? second.lastMessage?.timestamp) -
             getTimestamp(first.timestamp ?? first.lastMessage?.timestamp),
         )
-        setChats(sortedChats)
+        let visibleChats = sortedChats
+        if (
+          requestedChatId &&
+          !sortedChats.some((chat) => chat.id === requestedChatId)
+        ) {
+          const contacts = await fetchContacts(controller.signal)
+          const contact = contacts.find((item) => item.id === requestedChatId)
+          if (contact) {
+            const aiState = await updateChatAiMode(contact.id, 'MY_REPLY')
+            visibleChats = [
+              {
+                id: contact.id,
+                name:
+                  contact.name ||
+                  contact.pushname ||
+                  contact.phoneNumber ||
+                  'Unknown contact',
+                isGroup: false,
+                unreadCount: 0,
+                lastMessage: null,
+                timestamp: null,
+                aiMode: aiState.mode,
+                aiHandoff: aiState.handoff === true,
+              },
+              ...sortedChats,
+            ]
+          } else {
+            throw new Error('The selected contact was not found in WhatsApp contacts.')
+          }
+        }
+        setChats(visibleChats)
         if (!selectedIdRef.current) {
-          const firstChatId = sortedChats[0]?.id || ''
+          const firstChatId = visibleChats[0]?.id || ''
           if (firstChatId) {
             selectedIdRef.current = firstChatId
             setSelectedId(firstChatId)
@@ -261,7 +299,7 @@ export function InboxPage() {
       })
 
     return () => controller.abort()
-  }, [isLoggedIn, chatReloadKey])
+  }, [isLoggedIn, chatReloadKey, requestedChatId])
 
   useEffect(() => {
     if (!isLoggedIn) {

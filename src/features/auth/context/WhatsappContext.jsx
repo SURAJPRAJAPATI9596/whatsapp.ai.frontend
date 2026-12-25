@@ -2,15 +2,21 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import { API_ENDPOINTS } from "../../../services/api/apiEndpoints";
 import { axiosInstance } from "../../../services/api/axiosInstance";
+import { useAuth } from "../hooks/useAuth";
 import { WhatsappContext } from "./WhatsappContext.js";
 
 const normalizeStatus = (value) => value.toUpperCase().replaceAll("-", "_");
 
 export function WhatsappProvider({ children }) {
+  const { token } = useAuth();
   const [qrCode, setQrCode] = useState("");
   const [status, setStatus] = useState("INITIALIZING");
+  const [statusToken, setStatusToken] = useState(null);
   const [statusLoaded, setStatusLoaded] = useState(false);
   const [socketConnected, setSocketConnected] = useState(false);
+  const [socketToken, setSocketToken] = useState(null);
+  const [activeUsersCount, setActiveUsersCount] = useState(null);
+  const [activeUsersToken, setActiveUsersToken] = useState(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [statusError, setStatusError] = useState("");
   const [socketError, setSocketError] = useState("");
@@ -50,9 +56,8 @@ export function WhatsappProvider({ children }) {
       if (socketStatusRevision.current === revision) {
         const nextStatus = normalizeStatus(data.status);
         setStatus(nextStatus);
-        setStatusError(
-          typeof data.error === "string" ? data.error : "",
-        );
+        setStatusToken(token);
+        setStatusError(typeof data.error === "string" ? data.error : "");
         if (nextStatus !== "QR_REQUIRED") {
           setQrCode("");
         }
@@ -67,12 +72,13 @@ export function WhatsappProvider({ children }) {
           error.message ||
           "Unable to load WhatsApp connection status.",
       );
+      setStatusToken(token);
     } finally {
       if (!signal?.aborted) {
         setStatusLoaded(true);
       }
     }
-  }, []);
+  }, [token]);
 
   const reconnect = useCallback(async () => {
     setStatusError("");
@@ -122,12 +128,17 @@ export function WhatsappProvider({ children }) {
   }, []);
 
   useEffect(() => {
+    if (!token) {
+      socketRef.current = null;
+      return undefined;
+    }
+
     const apiBaseUrl = axiosInstance.defaults.baseURL;
     const socketUrl = new URL(
       apiBaseUrl || window.location.origin,
       window.location.origin,
     ).origin;
-    const socket = io(socketUrl);
+    const socket = io(socketUrl, { auth: { token } });
     socketRef.current = socket;
     const controller = new AbortController();
 
@@ -140,12 +151,11 @@ export function WhatsappProvider({ children }) {
       }
 
       socketStatusRevision.current += 1;
-      setStatusError(
-        typeof payload.error === "string" ? payload.error : "",
-      );
+      setStatusError(typeof payload.error === "string" ? payload.error : "");
       setQrCode(qr);
       setSocketError("");
       setStatus("QR_REQUIRED");
+      setStatusToken(token);
       setStatusLoaded(true);
     };
     const handleStatus = (payload) => {
@@ -159,6 +169,7 @@ export function WhatsappProvider({ children }) {
       socketStatusRevision.current += 1;
       const nextStatus = normalizeStatus(payload.status);
       setStatus(nextStatus);
+      setStatusToken(token);
       setStatusLoaded(true);
 
       if (nextStatus !== "QR_REQUIRED") {
@@ -167,14 +178,26 @@ export function WhatsappProvider({ children }) {
     };
     const handleConnect = () => {
       setSocketConnected(true);
+      setSocketToken(token);
       setSocketError("");
     };
     const handleDisconnect = () => setSocketConnected(false);
+    const handleActiveUserCount = (payload) => {
+      if (!Number.isSafeInteger(payload?.count) || payload.count < 0) {
+        setActiveUsersCount(null);
+        return;
+      }
+      setActiveUsersCount(payload.count);
+      setActiveUsersToken(token);
+    };
     const handleConnectError = (error) => {
       setSocketConnected(false);
       setSocketError(
         `Unable to connect to the Socket.IO server (${error.message}). Check the backend connection and VITE_API_BASE_URL configuration.`,
       );
+      if (/authentication|token/i.test(error.message)) {
+        window.dispatchEvent(new Event("conversa:session-expired"));
+      }
     };
 
     socket.on("whatsapp-qr", handleQr);
@@ -182,6 +205,7 @@ export function WhatsappProvider({ children }) {
     socket.on("connect", handleConnect);
     socket.on("disconnect", handleDisconnect);
     socket.on("connect_error", handleConnectError);
+    socket.on("active-users:count", handleActiveUserCount);
     Promise.resolve().then(() => {
       if (!controller.signal.aborted) {
         refreshStatus(controller.signal);
@@ -196,44 +220,55 @@ export function WhatsappProvider({ children }) {
       socket.off("connect", handleConnect);
       socket.off("disconnect", handleDisconnect);
       socket.off("connect_error", handleConnectError);
+      socket.off("active-users:count", handleActiveUserCount);
       socket.disconnect();
     };
-  }, [refreshStatus]);
+  }, [refreshStatus, token]);
 
-  const connectionError = statusError || socketError;
+  const hasCurrentStatus = Boolean(token && statusToken === token);
+  const connectionError = hasCurrentStatus ? statusError || socketError : "";
+  const currentStatus = hasCurrentStatus ? status : "INITIALIZING";
+  const currentQrCode = hasCurrentStatus ? qrCode : "";
+  const currentStatusLoaded = hasCurrentStatus && statusLoaded;
+  const currentSocketConnected =
+    Boolean(token && socketToken === token && socketConnected);
+  const currentActiveUsersCount =
+    token && activeUsersToken === token ? activeUsersCount : null;
 
   const value = useMemo(
     () => ({
       connectionError,
-      isLoggedIn: status === "CONNECTED",
+      activeUsersCount: currentActiveUsersCount,
+      isLoggedIn: currentStatus === "CONNECTED",
       isInitializing:
-        !statusLoaded ||
-        status === "INITIALIZING" ||
-        status === "AUTHENTICATED",
+        !currentStatusLoaded ||
+        currentStatus === "INITIALIZING" ||
+        currentStatus === "AUTHENTICATED",
       isLoggingOut,
       logout,
-      qrCode,
+      qrCode: currentQrCode,
       reconnect,
       refreshStatus,
-      requiresQr: status === "QR_REQUIRED",
-      socketConnected,
+      requiresQr: currentStatus === "QR_REQUIRED",
+      socketConnected: currentSocketConnected,
       subscribeToChatState,
       subscribeToWhatsappMessages,
-      status,
-      statusLoaded,
+      status: currentStatus,
+      statusLoaded: currentStatusLoaded,
     }),
     [
       connectionError,
+      currentActiveUsersCount,
+      currentQrCode,
+      currentStatus,
+      currentStatusLoaded,
+      currentSocketConnected,
       isLoggingOut,
       logout,
-      qrCode,
       reconnect,
       refreshStatus,
-      socketConnected,
       subscribeToChatState,
       subscribeToWhatsappMessages,
-      status,
-      statusLoaded,
     ],
   );
 

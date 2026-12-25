@@ -1,4 +1,10 @@
 export const API_ENDPOINTS = Object.freeze({
+  authLogin: "/auth/login",
+  authRegister: "/auth/register",
+  authMe: "/auth/me",
+  authLogout: "/auth/logout",
+  reviews: "/reviews",
+  review: (reviewId) => `/reviews/${encodeURIComponent(reviewId)}`,
   whatsappStatus: "/whatsapp/status",
   whatsappConnect: "/whatsapp/connect",
   whatsappLogout: "/whatsapp/logout",

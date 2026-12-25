@@ -1,446 +1,601 @@
 import {
+  ArrowRight,
   Bot,
   Check,
   ChevronDown,
   ContactRound,
-  Lock,
-  MessageSquareText,
+  MessageCircle,
   MessagesSquare,
   ShieldCheck,
   Sparkles,
+  Star,
+  UserRound,
+  X,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import toast from 'react-hot-toast'
+import { Link } from 'react-router-dom'
+import { useWhatsapp } from '../../auth/hooks/useWhatsapp'
+import {
+  createReview,
+  deleteReview,
+  fetchReviews,
+  updateReview,
+} from '../services/reviewService'
+import { HOME_DEMO_DATA } from '../data/homeDemoData'
+import { HOME_SOCIAL_LINKS } from '../data/homeFooterConfig'
+import { HOME_LEGAL_DOCUMENTS } from '../data/homeLegalDrafts'
+import './HomePage.css'
 
-const featureItems = [
+const currentYear = new Date().getFullYear()
+
+const workflowSteps = [
   {
-    icon: Sparkles,
-    title: 'AI-Powered Replies',
-    description: 'Generate relevant, natural responses based on message context and recent conversation signals.',
+    icon: MessageCircle,
+    title: 'Message arrives',
+    description: 'A contact sends a WhatsApp message.',
   },
   {
     icon: MessagesSquare,
-    title: 'Smart Inbox',
-    description: 'View and manage your WhatsApp conversations from one clean, centralized workspace.',
-  },
-  {
-    icon: ContactRound,
-    title: 'Contact Management',
-    description: 'Organize contacts and keep individual preferences, relationships and communication habits in view.',
-  },
-  {
-    icon: Bot,
-    title: 'AI Personalization',
-    description: 'Define how your assistant speaks, what tone it uses and how it responds to different situations.',
+    title: 'Context is read',
+    description: 'The conversation helps shape a relevant response.',
   },
   {
     icon: ShieldCheck,
-    title: 'Automation Controls',
-    description: 'Decide when AI helps, when to pause it and when manual control is the better option.',
+    title: 'Your preferences apply',
+    description: 'Tone and contact-specific instructions guide the reply.',
+  },
+  {
+    icon: Sparkles,
+    title: 'A reply is generated',
+    description: 'The assistant prepares a response in your chosen style.',
+  },
+  {
+    icon: Check,
+    title: 'Reply or hand off',
+    description: 'AI responds in its mode or hands the chat back to you.',
   },
 ]
 
-const steps = [
+const featureItems = [
   {
-    number: '01',
-    title: 'Connect WhatsApp',
-    description: 'Open the connection section, generate the QR code and scan it using WhatsApp’s Linked Devices option.',
+    icon: MessagesSquare,
+    title: 'One inbox for WhatsApp chats',
+    description:
+      'Search conversations, view message history, and see which chats are handled by AI or need your attention.',
   },
   {
-    number: '02',
-    title: 'Configure Your Assistant',
-    description: 'Set your preferred tone, add personal context where helpful and define AI instructions for your workflow.',
+    icon: Bot,
+    title: 'Replies shaped by your instructions',
+    description:
+      'Set your preferred tone, language, response length, and personal context for AI-assisted replies.',
   },
   {
-    number: '03',
-    title: 'Manage Conversations',
-    description: 'Open the Inbox, review incoming messages and generate AI suggestions before sending or editing them.',
+    icon: ContactRound,
+    title: 'Different preferences by contact',
+    description:
+      'Add individual rules for contacts or groups when one communication style does not fit every chat.',
   },
   {
-    number: '04',
-    title: 'Take Control',
-    description: 'Turn AI on or off, manage contact-specific preferences and switch to manual replies whenever needed.',
+    icon: UserRound,
+    title: 'A clear path back to you',
+    description:
+      'Switch a chat to manual replies or take over when the assistant hands off a conversation.',
   },
 ]
 
 const faqs = [
   {
-    question: 'What is Conversa?',
-    answer: 'Conversa is a personal WhatsApp AI assistant designed to help you manage conversations, generate natural replies and keep messaging organized from one workspace.',
+    question: 'How do I connect WhatsApp?',
+    answer:
+      'Open the connection screen, scan its QR code with WhatsApp Linked Devices, then return to your inbox.',
   },
   {
-    question: 'How do I connect my WhatsApp account?',
-    answer: 'Use the WhatsApp connection flow in the app, generate the QR code and scan it with WhatsApp from the Linked Devices section on your phone.',
+    question: 'Can I control how replies are handled?',
+    answer:
+      'Yes. The inbox shows AI-response and handoff modes, and supports manual replies when AI-response is not handling the chat.',
   },
   {
-    question: 'Does Conversa automatically send replies?',
-    answer: 'Not by default. AI support can be enabled or disabled by the user, and generated responses should be reviewed before sending when appropriate.',
-  },
-  {
-    question: 'Can I edit AI-generated replies?',
-    answer: 'Yes. The interface is designed so you can review, adjust and send the final message yourself.',
-  },
-  {
-    question: 'Can I disable AI for specific contacts?',
-    answer: 'This is part of the intended workflow. Contact-specific preferences and manual control are part of the product experience.',
-  },
-  {
-    question: 'Does Conversa require an internet connection?',
-    answer: 'Yes, it depends on the WhatsApp and AI service connectivity available in your environment, so an active internet connection is typically required.',
-  },
-  {
-    question: 'Is Conversa an official WhatsApp product?',
-    answer: 'No. Conversa uses an unofficial WhatsApp Web integration through whatsapp-web.js and is therefore subject to WhatsApp’s terms and applicable platform policies.',
-  },
-  {
-    question: 'Can I disconnect my WhatsApp account?',
-    answer: 'Yes. The app is designed to support reconnecting or disconnecting your linked WhatsApp account as needed.',
+    question: 'Can I set different reply preferences for a contact?',
+    answer:
+      'Yes. AI Personalization includes contact-specific rules for a selected contact or WhatsApp group.',
   },
 ]
 
-const terms = [
-  {
-    title: 'Acceptance of Terms',
-    content: 'By using Conversa, you agree to the terms described here for personal messaging assistance and workflow support.',
-  },
-  {
-    title: 'WhatsApp Account Connection',
-    content: 'Users are responsible for their own WhatsApp account access, device pairing and compliance with WhatsApp policies.' ,
-  },
-  {
-    title: 'Responsible Use',
-    content: 'Conversa must not be used for spam, harassment, misleading messages or unlawful communications.',
-  },
-  {
-    title: 'AI-Generated Content',
-    content: 'AI-generated messages may be useful but can contain mistakes, missing context or awkward phrasing. Review before sending when appropriate.',
-  },
-  {
-    title: 'User Responsibility',
-    content: 'You remain responsible for the final content you send, the contact list you manage and the decisions you make with AI suggestions.',
-  },
-  {
-    title: 'Privacy and Personal Data',
-    content: 'Conversa should only use personal information when relevant to the task at hand, and users are expected to review and manage content carefully.',
-  },
-  {
-    title: 'Third-Party Services',
-    content: 'WhatsApp and AI service availability depend on third-party providers, platform rules and connectivity conditions.',
-  },
-  {
-    title: 'Service Availability and Limitations',
-    content: 'The app may be affected by changes in WhatsApp integrations, platform restrictions, service outages or other external conditions.',
-  },
-  {
-    title: 'Changes to Terms',
-    content: 'The application may update these terms over time. This draft is informational and not a legal certification.',
-  },
-  {
-    title: 'Contact Information',
-    content: 'For questions, contact the developer listed on the Home page. Use the information provided here as a placeholder for future follow-up.',
-  },
-]
+const socialIcons = {
+  x: X,
+}
 
-const techStack = ['React', 'Node.js', 'Express.js', 'MongoDB', 'WhatsApp Web integration', 'AI integration']
-
-const footerLinks = [
-  { label: 'About the Developer', href: '#developer' },
-  { label: 'Features', href: '#features' },
-  { label: 'How It Works', href: '#how-it-works' },
-  { label: 'Terms and Conditions', href: '#terms' },
-]
-
-function SectionHeading({ eyebrow, title, description }) {
+function HomeSectionHeading({ children, description, eyebrow, id, title }) {
   return (
-    <div className="section-heading">
-      <span className="eyebrow">{eyebrow}</span>
-      <h2>{title}</h2>
+    <div className="home-section-heading">
+      <p className="home-section-kicker">{eyebrow}</p>
+      <h2 id={id}>{title}</h2>
       {description && <p>{description}</p>}
+      {children}
     </div>
   )
 }
 
 export function DashboardPage() {
   const [openFaq, setOpenFaq] = useState(0)
-  const [showTerms, setShowTerms] = useState(false)
+  const [reviews, setReviews] = useState([])
+  const [reviewsLoading, setReviewsLoading] = useState(true)
+  const [reviewsError, setReviewsError] = useState('')
+  const [reviewRating, setReviewRating] = useState(5)
+  const [reviewText, setReviewText] = useState('')
+  const [isEditingReview, setIsEditingReview] = useState(false)
+  const [isSavingReview, setIsSavingReview] = useState(false)
+  const {
+    activeUsersCount,
+    isLoggedIn,
+    socketConnected,
+  } = useWhatsapp()
+  const myReview = reviews.find((review) => review.isMine)
+  const loadReviews = async (showLoading = true) => {
+    if (showLoading) {
+      setReviewsLoading(true)
+      setReviewsError('')
+    }
+    try {
+      setReviews(await fetchReviews())
+    } catch (error) {
+      setReviewsError(error.message || 'Unable to load reviews.')
+    } finally {
+      setReviewsLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchReviews(controller.signal)
+      .then((result) => setReviews(result))
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setReviewsError(error.message || 'Unable to load reviews.')
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setReviewsLoading(false)
+        }
+      })
+
+    return () => controller.abort()
+  }, [])
+
+  const handleEditReview = () => {
+    setReviewRating(myReview.rating)
+    setReviewText(myReview.text)
+    setIsEditingReview(true)
+  }
+
+  const handleSaveReview = async (event) => {
+    event.preventDefault()
+    setIsSavingReview(true)
+    setReviewsError('')
+    try {
+      if (myReview) {
+        await updateReview(myReview.id, { rating: reviewRating, text: reviewText })
+        toast.success('Review updated.')
+      } else {
+        await createReview({ rating: reviewRating, text: reviewText })
+        toast.success('Review submitted.')
+      }
+      setIsEditingReview(false)
+      setReviewText('')
+      setReviewRating(5)
+      await loadReviews()
+    } catch (error) {
+      setReviewsError(error.message || 'Unable to save your review.')
+    } finally {
+      setIsSavingReview(false)
+    }
+  }
+
+  const handleDeleteReview = async () => {
+    if (!myReview || !window.confirm('Delete your review?')) {
+      return
+    }
+    setReviewsError('')
+    try {
+      await deleteReview(myReview.id)
+      setReviewText('')
+      setReviewRating(5)
+      setIsEditingReview(false)
+      toast.success('Review deleted.')
+      await loadReviews()
+    } catch (error) {
+      setReviewsError(error.message || 'Unable to delete your review.')
+    }
+  }
 
   return (
     <div className="home-page">
-      <section className="home-hero">
-        <div className="hero-copy">
-          <span className="hero-badge">Personal AI WhatsApp assistant</span>
-          <h1>Your WhatsApp. Your Assistant. Your Control.</h1>
-          <p>
-            Conversa is your personal AI-powered WhatsApp assistant that helps you
-            manage conversations, generate natural replies and automate everyday
-            messaging while keeping you in control.
+      <section
+        aria-labelledby="home-title"
+        className="home-hero"
+        id="home-about"
+      >
+        <div className="home-hero-copy">
+          <p className="home-kicker">Conversa · WhatsApp assistant</p>
+          <h1 id="home-title">Thoughtful replies, right in your WhatsApp workflow.</h1>
+          <p className="home-hero-description">
+            Connect your account, set the way you want to communicate, and manage
+            AI-assisted replies alongside your WhatsApp conversations.
           </p>
-
-          <div className="hero-actions">
-            <a className="button button--primary" href="#features">
-              Explore Features
+          <div className="home-hero-actions">
+            <Link
+              className="button button--primary"
+              to={isLoggedIn ? '/inbox' : '/whatsapp/connect'}
+            >
+              {isLoggedIn ? 'Open inbox' : 'Connect WhatsApp'}
+              <ArrowRight aria-hidden="true" size={15} />
+            </Link>
+            <a className="button button--secondary" href="#home-workflow">
+              See how it works
             </a>
-            <a className="button button--secondary" href="#how-it-works">
-              Get Started
-            </a>
-          </div>
-
-          <div className="hero-meta">
-            <span><Check size={14} /> WhatsApp-ready</span>
-            <span><Check size={14} /> AI-assisted</span>
-            <span><Check size={14} /> User-controlled</span>
           </div>
         </div>
 
-        <div className="hero-visual" aria-label="WhatsApp connection preview">
-          <div className="mockup-card">
-            <div className="mockup-header">
-              <span className="mockup-dot" />
-              <span className="mockup-dot" />
-              <span className="mockup-dot" />
+        <aside
+          aria-label="Illustrative example conversation, not a live chat"
+          className="home-chat-preview"
+        >
+          <div className="home-preview-topbar">
+            <div className="home-preview-contact">
+              <span aria-hidden="true" className="home-preview-avatar">
+                <UserRound size={16} />
+              </span>
+              <span className="home-preview-contact-copy">
+                <strong>{HOME_DEMO_DATA.conversation.contact}</strong>
+                <span>Example conversation</span>
+              </span>
             </div>
-
-            <div className="mockup-body">
-              <div className="mockup-connection-preview">
-                <span className="mockup-connection-icon">
-                  <MessageSquareText aria-hidden="true" size={24} />
-                </span>
-                <strong>Your WhatsApp workspace</strong>
-                <p>Connect an account to see your contacts and conversations here.</p>
-                <div className="mockup-connection-lines" aria-hidden="true">
-                  <span />
-                  <span />
-                  <span />
-                </div>
-              </div>
+            <span className="home-demo-label">Demo</span>
+          </div>
+          <div className="home-preview-messages">
+            <div className="home-preview-bubble home-preview-bubble--incoming">
+              {HOME_DEMO_DATA.conversation.incoming}
+            </div>
+            <span className="home-preview-ai-note">
+              <Sparkles aria-hidden="true" size={13} />
+              Example AI reply
+            </span>
+            <div className="home-preview-bubble home-preview-bubble--outgoing">
+              {HOME_DEMO_DATA.conversation.response}
             </div>
           </div>
-        </div>
+          <p className="home-preview-caption">
+            Illustrative sample only. This is not a real chat or generated response.
+          </p>
+        </aside>
       </section>
 
-      <section className="home-section" id="about">
-        <SectionHeading
-          description="Conversa is built to make everyday communication easier without removing your control."
-          eyebrow="About Conversa"
-          title="What is Conversa?"
+      <section
+        aria-labelledby="home-workflow-title"
+        className="home-section"
+        id="home-workflow"
+      >
+        <HomeSectionHeading
+          description="Each stage is shaped by the conversation and your saved preferences."
+          eyebrow="The reply flow"
+          id="home-workflow-title"
+          title="From incoming message to considered response"
         />
-
-        <div className="about-grid">
-          <div className="about-copy">
-            <p>
-              Conversa is a personal WhatsApp AI assistant designed to make everyday
-              communication easier. It connects with your WhatsApp account and helps you
-              understand incoming messages, generate context-aware replies and manage
-              conversations from one centralized workspace.
-            </p>
-          </div>
-
-          <div className="about-points">
-            {[
-              'Personal AI assistant',
-              'Context-aware message generation',
-              'Natural human-like replies',
-              'Centralized conversation management',
-              'User-controlled automation',
-            ].map((item) => (
-              <div className="point-pill" key={item}>
-                <Check size={14} />
-                <span>{item}</span>
-              </div>
-            ))}
-          </div>
-        </div>
+        <ol aria-labelledby="home-workflow-title" className="home-workflow-list">
+          {workflowSteps.map(({ description, icon: Icon, title }) => (
+            <li className="home-workflow-step" key={title}>
+              <span aria-hidden="true" className="home-workflow-icon">
+                <Icon size={18} />
+              </span>
+              <span className="home-workflow-step-copy">
+                <strong>{title}</strong>
+                <span>{description}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
       </section>
 
-      <section className="home-section" id="features">
-        <SectionHeading
-          description="Everything you need to manage conversations with clarity and confidence."
-          eyebrow="Features"
-          title="Everything you need to manage conversations"
+      <section
+        aria-labelledby="home-features-title"
+        className="home-section"
+        id="home-features"
+      >
+        <HomeSectionHeading
+          description="Tools already available in Conversa."
+          eyebrow="In the workspace"
+          id="home-features-title"
+          title="Made for everyday WhatsApp conversations"
         />
-
-        <div className="feature-grid">
+        <div className="home-features-grid">
           {featureItems.map(({ description, icon: Icon, title }) => (
-            <article className="feature-card" key={title}>
-              <div className="feature-icon">
-                <Icon aria-hidden="true" size={18} />
+            <article className="home-feature" key={title}>
+              <span aria-hidden="true" className="home-feature-icon">
+                <Icon size={16} />
+              </span>
+              <div className="home-feature-copy">
+                <h3>{title}</h3>
+                <p>{description}</p>
               </div>
-              <h3>{title}</h3>
-              <p>{description}</p>
             </article>
           ))}
         </div>
       </section>
 
-      <section className="home-section" id="how-it-works">
-        <SectionHeading
-          description="A simple flow that keeps you in charge from day one."
-          eyebrow="How it works"
-          title="Get started in a few simple steps"
-        />
-
-        <div className="steps-grid">
-          {steps.map(({ description, number, title }) => (
-            <div className="step-card" key={number}>
-              <div className="step-badge">{number}</div>
-              <h3>{title}</h3>
-              <p>{description}</p>
-            </div>
-          ))}
+      <section
+        aria-labelledby="home-reviews-title"
+        className="home-section"
+        id="home-reviews"
+      >
+        <div className="home-section-heading home-section-heading--reviews">
+          <HomeSectionHeading
+            description="Reviews shared by Conversa users."
+            eyebrow="Reviews"
+            id="home-reviews-title"
+            title="What users think"
+          />
+          <span className="home-review-auth-note">One review per account</span>
         </div>
-      </section>
-
-      <section className="home-section" id="developer">
-        <SectionHeading
-          description="Built with practical software thinking and a focus on everyday user control."
-          eyebrow="About the Developer"
-          title="Built by a Developer, for Smarter Communication"
-        />
-
-        <div className="developer-card">
-          <div className="developer-avatar">SP</div>
-          <div className="developer-copy">
-            <p className="developer-intro">Name: Suraj Prajapati</p>
-            <p>
-              I&apos;m a BCA student and aspiring Full-Stack Developer with a strong
-              interest in backend development and building practical software
-              applications.
-            </p>
-            <p>
-              I created Conversa to explore how AI can make everyday communication more
-              convenient while keeping users in control.
-            </p>
-            <div className="tech-stack">
-              {techStack.map((item) => (
-                <span key={item}>{item}</span>
-              ))}
-            </div>
-            <div className="developer-links">
-              <span className="placeholder-link">GitHub placeholder</span>
-              <span className="placeholder-link">LinkedIn placeholder</span>
-              <span className="placeholder-link">Portfolio placeholder</span>
-            </div>
+        {reviewsError && (
+          <p className="home-review-error" role="alert">
+            {reviewsError}
+          </p>
+        )}
+        {reviewsLoading ? (
+          <p className="home-review-empty" role="status">
+            Loading reviews…
+          </p>
+        ) : (
+          <div className="home-reviews-grid">
+            {reviews.length ? (
+              reviews.map(({ id, isMine, rating, reviewer, text }) => (
+                <article className="home-review" key={id}>
+                  <div className="home-review-meta">
+                    <span aria-hidden="true" className="home-review-avatar">
+                      {reviewer.slice(0, 1).toUpperCase()}
+                    </span>
+                    <span className="home-review-person">
+                      <strong>{reviewer}</strong>
+                      <span>{isMine ? 'Your review' : 'Conversa user'}</span>
+                    </span>
+                  </div>
+                  <div
+                    aria-label={`${rating} out of 5 stars`}
+                    className="home-review-stars"
+                    role="img"
+                  >
+                    {Array.from({ length: 5 }, (_, index) => (
+                      <Star
+                        aria-hidden="true"
+                        className={index < rating ? '' : 'home-review-star--empty'}
+                        fill={index < rating ? 'currentColor' : 'none'}
+                        key={index}
+                        size={13}
+                      />
+                    ))}
+                  </div>
+                  <blockquote>{text}</blockquote>
+                </article>
+              ))
+            ) : (
+              <p className="home-review-empty">
+                No reviews yet. Be the first to share your experience.
+              </p>
+            )}
           </div>
-        </div>
-      </section>
-
-      <section className="home-section" id="privacy">
-        <SectionHeading
-          description="Your messaging workflow should stay useful, transparent and under your control."
-          eyebrow="Privacy and safety"
-          title="Your Account, Your Control"
-        />
-
-        <div className="privacy-grid">
-          <div className="privacy-copy">
-            <ul>
-              <li>Users connect their own WhatsApp account.</li>
-              <li>Users control when AI assistance is enabled.</li>
-              <li>Users can review and edit AI-generated responses.</li>
-              <li>Users can exclude specific contacts.</li>
-              <li>Users can switch to manual messaging.</li>
-              <li>Personal information should only be used when relevant.</li>
-            </ul>
-          </div>
-          <div className="privacy-note">
-            <Lock size={18} />
-            <p>
-              This application uses an unofficial WhatsApp Web integration through
-              whatsapp-web.js and is subject to WhatsApp&apos;s terms and applicable policies.
-              It does not claim formal security certifications or privacy guarantees beyond
-              the product&apos;s intended workflow and user controls.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      <section className="home-section" id="terms">
-        <SectionHeading
-          description="A readable informational draft designed to be clear and easy to review."
-          eyebrow="Terms and Conditions"
-          title="Terms and Conditions"
-        />
-
-        <div className="terms-summary">
-          <div>
-            <p>Effective date: TBD</p>
-            <p>
-              This is an informational draft, not a guarantee of legal compliance. Please
-              review and update language before production use.
-            </p>
-          </div>
-          <button className="button button--primary" onClick={() => setShowTerms(true)} type="button">
-            View complete terms
-          </button>
-        </div>
-      </section>
-
-      <section className="home-section" id="faq">
-        <SectionHeading
-          description="Simple answers for common questions about how the experience works."
-          eyebrow="FAQ"
-          title="Frequently Asked Questions"
-        />
-
-        <div className="faq-list">
-          {faqs.map(({ answer, question }, index) => (
-            <div
-              className={`faq-item${openFaq === index ? ' faq-item--open' : ''}`}
-              key={question}
-            >
-              <button onClick={() => setOpenFaq(openFaq === index ? -1 : index)} type="button">
-                <span>{question}</span>
-                <ChevronDown size={16} />
+        )}
+        <div className="home-review-editor">
+          {myReview && !isEditingReview ? (
+            <div className="home-review-actions">
+              <span>You’ve already shared a review.</span>
+              <button className="button button--secondary button--small" onClick={handleEditReview} type="button">
+                Edit review
               </button>
-              {openFaq === index && <p>{answer}</p>}
+              <button className="button button--secondary button--small" onClick={handleDeleteReview} type="button">
+                Delete review
+              </button>
             </div>
+          ) : (
+            <form className="home-review-form" onSubmit={handleSaveReview}>
+              <label>
+                <span>Rating</span>
+                <select
+                  onChange={(event) => setReviewRating(Number(event.target.value))}
+                  value={reviewRating}
+                >
+                  {[5, 4, 3, 2, 1].map((rating) => (
+                    <option key={rating} value={rating}>
+                      {rating} {rating === 1 ? 'star' : 'stars'}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="home-review-form-text">
+                <span>{myReview ? 'Edit your review' : 'Write a review'}</span>
+                <textarea
+                  maxLength={1500}
+                  minLength={1}
+                  onChange={(event) => setReviewText(event.target.value)}
+                  placeholder="Share your experience with Conversa"
+                  required
+                  rows={3}
+                  value={reviewText}
+                />
+              </label>
+              <div className="home-review-form-actions">
+                {myReview && (
+                  <button
+                    className="button button--secondary button--small"
+                    onClick={() => setIsEditingReview(false)}
+                    type="button"
+                  >
+                    Cancel
+                  </button>
+                )}
+                <button
+                  className="button button--primary button--small"
+                  disabled={isSavingReview}
+                  type="submit"
+                >
+                  {isSavingReview ? 'Saving…' : myReview ? 'Save changes' : 'Submit review'}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </section>
+
+      <section
+        aria-labelledby="home-active-users-title"
+        className="home-section"
+        id="home-active-users"
+      >
+        <div className="home-active-users">
+          <strong className="home-active-users-count">
+            {socketConnected && activeUsersCount !== null ? activeUsersCount : '—'}
+          </strong>
+          <span className="home-active-users-copy">
+            <strong id="home-active-users-title">Active users</strong>
+            <span>
+              {socketConnected
+                ? 'Currently connected Conversa accounts.'
+                : 'Live count will appear when the secure connection is available.'}
+            </span>
+          </span>
+          <span
+            aria-label={socketConnected ? 'Live count' : 'Count unavailable'}
+            className="home-counter-status"
+          >
+            <span
+              aria-hidden="true"
+              className={`home-counter-indicator${socketConnected ? ' home-counter-indicator--live' : ''}`}
+            />
+            {socketConnected ? 'Live' : 'Unavailable'}
+          </span>
+        </div>
+      </section>
+
+      <section
+        aria-labelledby="home-faq-title"
+        className="home-section"
+        id="home-faq"
+      >
+        <HomeSectionHeading
+          description="A few practical details before you connect."
+          eyebrow="Questions"
+          id="home-faq-title"
+          title="Frequently asked"
+        />
+        <div className="home-faq-list">
+          {faqs.map(({ answer, question }, index) => (
+            <details
+              className="home-faq-item"
+              key={question}
+              onToggle={(event) => {
+                if (event.currentTarget.open) {
+                  setOpenFaq(index)
+                } else if (openFaq === index) {
+                  setOpenFaq(-1)
+                }
+              }}
+              open={openFaq === index}
+            >
+              <summary>
+                {question}
+                <ChevronDown aria-hidden="true" size={16} />
+              </summary>
+              <p>{answer}</p>
+            </details>
           ))}
         </div>
       </section>
 
       <footer className="home-footer">
-        <div className="footer-brand">
-          <div className="brand-mark brand-mark--footer">
-            <MessageSquareText size={18} />
+        <div className="home-footer-brand">
+          <div className="footer-brand-mark" aria-hidden="true">
+            <MessageCircle size={20} strokeWidth={2} />
           </div>
           <div>
             <strong>Conversa</strong>
-            <p>Your WhatsApp. Your Assistant. Your Control.</p>
+            <p>
+              Your AI WhatsApp assistant workspace. Connect your account, set
+              your communication preferences, and manage AI-assisted replies
+              alongside your WhatsApp conversations.
+            </p>
           </div>
         </div>
-
-        <div className="footer-links">
-          {footerLinks.map(({ href, label }) => (
-            <a href={href} key={label}>{label}</a>
-          ))}
+        <nav aria-label="Home page links" className="home-footer-links">
+          <div className="footer-link-group">
+            <span className="footer-link-heading">Product</span>
+            <a href="/dashboard">Home</a>
+            <a href="#home-workflow">Features</a>
+            <a href="/contacts">Contacts</a>
+          </div>
+          <div className="footer-link-group">
+            <span className="footer-link-heading">Company</span>
+            <a href="#home-about">About</a>
+            <a href="#home-faq">Contact</a>
+            <a href="/settings">Settings</a>
+          </div>
+          <div className="footer-link-group">
+            <span className="footer-link-heading">Legal</span>
+            <a href="#privacy-policy">Privacy Policy</a>
+            <a href="#terms-and-conditions">Terms and Conditions</a>
+          </div>
+        </nav>
+        <div className="home-footer-social">
+          <span className="footer-social-heading">Follow us</span>
+          <div className="footer-social-icons">
+            {Object.entries(HOME_SOCIAL_LINKS).map(([key, url]) => {
+              if (!url) return null
+              const Icon = socialIcons[key]
+              if (!Icon) return null
+              return (
+                <a
+                  key={key}
+                  href={url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={key}
+                  className="footer-social-link"
+                >
+                  <Icon aria-hidden="true" size={16} />
+                </a>
+              )
+            })}
+          </div>
         </div>
-
-        <div className="footer-meta">
-          <span>Privacy information placeholder</span>
-          <span>GitHub placeholder</span>
-          <span>© 2026 Conversa. Built with curiosity and code.</span>
+        <div className="home-footer-copyright">
+          <p>
+            &copy; {currentYear} Conversa. All rights reserved.
+          </p>
         </div>
       </footer>
-
-      {showTerms && (
-        <div className="modal-backdrop" onClick={() => setShowTerms(false)} role="dialog" aria-modal="true">
-          <div className="modal terms-modal" onClick={(event) => event.stopPropagation()}>
-            <div className="modal-header">
-              <h2>Terms and Conditions</h2>
-              <button className="icon-button" onClick={() => setShowTerms(false)} type="button" aria-label="Close terms and conditions">
-                ×
-              </button>
-            </div>
-            <div className="modal-body terms-modal-body">
-              {terms.map(({ content, title }) => (
-                <div className="terms-block" key={title}>
+      <section aria-label="Legal drafts" className="home-legal-disclosures">
+        {Object.entries(HOME_LEGAL_DOCUMENTS).map(([key, document]) => (
+          <details
+            className="home-legal-disclosure"
+            key={key}
+            id={key === 'privacy' ? 'privacy-policy' : 'terms-and-conditions'}
+          >
+            <summary>
+              {document.title} · draft
+              <ChevronDown aria-hidden="true" size={14} />
+            </summary>
+            <div className="home-legal-content">
+              <p className="home-legal-status">{document.status}</p>
+              {document.sections.map(({ text, title }) => (
+                <section key={title}>
                   <h3>{title}</h3>
-                  <p>{content}</p>
-                </div>
+                  <p>{text}</p>
+                </section>
               ))}
             </div>
-          </div>
-        </div>
-      )}
+          </details>
+        ))}
+      </section>
     </div>
   )
 }

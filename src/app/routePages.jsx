@@ -5,6 +5,16 @@ export const LoginPage = lazy(() =>
     default: module.LoginPage,
   })),
 )
+export const RegisterPage = lazy(() =>
+  import('../features/auth/pages/RegisterPage').then((module) => ({
+    default: module.RegisterPage,
+  })),
+)
+export const WhatsappConnectPage = lazy(() =>
+  import('../features/auth/pages/WhatsappConnectPage').then((module) => ({
+    default: module.WhatsappConnectPage,
+  })),
+)
 export const AiInstructionsPage = lazy(() =>
   import('../features/ai-instructions/pages/AiInstructionsPage').then((module) => ({
     default: module.AiInstructionsPage,

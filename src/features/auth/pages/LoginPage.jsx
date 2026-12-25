@@ -1,117 +1,94 @@
-import { ArrowLeft, CheckCircle2, LoaderCircle, Wifi } from "lucide-react";
-import { Link } from "react-router-dom";
-import { QRCodeSVG } from "qrcode.react";
-import { useWhatsapp } from "../hooks/useWhatsapp";
+import { useState } from "react";
+import { MessageCircle } from "lucide-react";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { useAuth } from "../hooks/useAuth";
+import { LoadingState } from "../../../components/common/LoadingState";
 
 export function LoginPage() {
-  const {
-    connectionError,
-    isInitializing,
-    isLoggedIn,
-    qrCode,
-    reconnect,
-    requiresQr,
-    status,
-  } = useWhatsapp();
-  const showQr = requiresQr && qrCode;
-  const statusLabel = {
-    AUTH_FAILURE:
-      "WhatsApp authentication failed. Please reconnect your account.",
-    DISCONNECTED:
-      "WhatsApp is disconnected. Check the backend connection and retry.",
-  }[status];
+  const { authError, isAuthenticated, isLoading, login } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  if (isLoading) {
+    return <LoadingState label="Checking your account…" />;
+  }
+
+  if (isAuthenticated) {
+    return <Navigate replace to="/dashboard" />;
+  }
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setError("");
+    setIsSubmitting(true);
+    try {
+      await login({ email: email.trim(), password });
+      navigate(location.state?.from?.pathname || "/dashboard", {
+        replace: true,
+      });
+    } catch (requestError) {
+      setError(requestError.message || "Unable to sign in.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   return (
     <main className="login-page">
       <section aria-labelledby="login-title" className="login-card">
-        <Link
-          aria-label="Back to dashboard"
-          className="login-back-link"
-          to="/dashboard"
-        >
-          <ArrowLeft aria-hidden="true" size={17} />
-          <span>Back to workspace</span>
-        </Link>
-
         <div className="login-brand-mark" aria-hidden="true">
-          <Wifi size={24} />
+          <MessageCircle size={24} />
         </div>
-        <p className="page-eyebrow">WHATSAPP CONNECTION</p>
+        <p className="page-eyebrow">YOUR CONVERSA ACCOUNT</p>
         <h1 className="login-title" id="login-title">
-          {isLoggedIn ? "You’re connected" : "Connect your WhatsApp"}
+          Sign in
         </h1>
         <p className="login-description">
-          {isLoggedIn
-            ? "Your WhatsApp account is ready to use with Conversa."
-            : requiresQr
-              ? "Scan this QR code with WhatsApp on your phone to connect your account."
-              : statusLabel || "Checking your WhatsApp connection status."}
+          Sign in to manage your WhatsApp workspace.
         </p>
-
-        {isLoggedIn ? (
-          <div className="login-connected" role="status">
-            <CheckCircle2 aria-hidden="true" size={21} />
-            <span>WhatsApp connected</span>
-          </div>
-        ) : showQr ? (
-          <div className="login-qr-panel">
-            <QRCodeSVG
-              aria-label="WhatsApp login QR code"
-              className="login-qr-code"
-              level="M"
-              size={240}
-              value={qrCode}
-            />
-          </div>
-        ) : (isInitializing && !connectionError) || requiresQr ? (
-          <div aria-live="polite" className="login-qr-panel" role="status">
-            <div className="login-qr-waiting">
-              <LoaderCircle
-                aria-hidden="true"
-                className="login-spinner"
-                size={30}
-              />
-              <span>
-                {requiresQr
-                  ? "Waiting for the WhatsApp QR code…"
-                  : "Connecting to WhatsApp…"}
-              </span>
-            </div>
-          </div>
-        ) : (
-          <div className="login-disconnected" role="status">
-            <p>{statusLabel || "WhatsApp is not connected."}</p>
-            <button
-              className="button button--secondary button--small"
-              onClick={reconnect}
-              type="button"
-            >
-              Retry connection
-            </button>
-          </div>
-        )}
-
-        {connectionError && (
+        {(error || authError) && (
           <p className="login-error" role="alert">
-            {connectionError}
+            {error || authError}
           </p>
         )}
-
-        {!isLoggedIn && requiresQr && (
-          <ol className="login-instructions">
-            <li>Open WhatsApp on your phone</li>
-            <li>Go to Linked devices and choose Link a device</li>
-            <li>Scan the QR code shown above</li>
-          </ol>
-        )}
-        {isLoggedIn && (
-          <Link
-            className="button button--primary login-continue"
-            to="/dashboard"
+        <form className="account-auth-form" onSubmit={handleSubmit}>
+          <label className="account-auth-field">
+            <span>Email</span>
+            <input
+              autoComplete="email"
+              autoFocus
+              maxLength={254}
+              onChange={(event) => setEmail(event.target.value)}
+              required
+              type="email"
+              value={email}
+            />
+          </label>
+          <label className="account-auth-field">
+            <span>Password</span>
+            <input
+              autoComplete="current-password"
+              onChange={(event) => setPassword(event.target.value)}
+              required
+              type="password"
+              value={password}
+            />
+          </label>
+          <button
+            className="button button--primary account-auth-submit"
+            disabled={isSubmitting}
+            type="submit"
           >
-            Continue to workspace
-          </Link>
-        )}
+            {isSubmitting ? "Signing in…" : "Sign in"}
+          </button>
+        </form>
+        <p className="account-auth-switch">
+          New to Conversa? <Link to="/register">Create an account</Link>
+        </p>
       </section>
     </main>
   );

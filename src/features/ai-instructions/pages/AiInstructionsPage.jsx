@@ -1198,7 +1198,7 @@ export function AiInstructionsPage({
                       <strong>Connect WhatsApp to choose contacts or groups</strong>
                       <p>You can still complete this section by enabling default communication settings.</p>
                     </div>
-                    <Link className="button button--secondary button--small" to="/login">
+                    <Link className="button button--secondary button--small" to="/whatsapp/connect">
                       Connect WhatsApp
                     </Link>
                   </div>

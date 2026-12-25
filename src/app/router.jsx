@@ -2,13 +2,16 @@ import { Suspense } from 'react'
 import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { AppLayout } from '../components/layout/AppLayout'
 import { LoadingState } from '../components/common/LoadingState'
+import { RequireAuth } from '../features/auth/components/RequireAuth'
 import {
   AiInstructionsPage,
   ContactsPage,
   DashboardPage,
   InboxPage,
   LoginPage,
+  RegisterPage,
   SettingsPage,
+  WhatsappConnectPage,
 } from './routePages'
 import {
   fetchAiInstructions,
@@ -34,17 +37,19 @@ const loadAiInstructionsPage = () => (
 
 export const router = createBrowserRouter([
   { path: '/login', element: loadPage(LoginPage, 'Loading login…') },
+  { path: '/register', element: loadPage(RegisterPage, 'Loading registration…') },
   {
     path: '/',
     element: <AppLayout />,
     children: [
-      { index: true, element: <Navigate to="/dashboard" replace /> },
-      { path: 'dashboard', element: loadPage(DashboardPage, 'Loading dashboard…') },
-      { path: 'inbox', element: loadPage(InboxPage, 'Loading chats…') },
-      { path: 'contacts', element: loadPage(ContactsPage, 'Loading contacts…') },
-      { path: 'ai-instructions', element: loadAiInstructionsPage() },
-      { path: 'settings', element: loadPage(SettingsPage, 'Loading settings…') },
-      { path: '*', element: <Navigate to="/dashboard" replace /> },
+      { index: true, element: loadPage(DashboardPage, 'Loading home…') },
+      { path: 'dashboard', element: <RequireAuth>{loadPage(DashboardPage, 'Loading dashboard…')}</RequireAuth> },
+      { path: 'inbox', element: <RequireAuth>{loadPage(InboxPage, 'Loading chats…')}</RequireAuth> },
+      { path: 'contacts', element: <RequireAuth>{loadPage(ContactsPage, 'Loading contacts…')}</RequireAuth> },
+      { path: 'ai-instructions', element: <RequireAuth>{loadAiInstructionsPage()}</RequireAuth> },
+      { path: 'settings', element: <RequireAuth>{loadPage(SettingsPage, 'Loading settings…')}</RequireAuth> },
+      { path: 'whatsapp/connect', element: <RequireAuth>{loadPage(WhatsappConnectPage, 'Loading WhatsApp…')}</RequireAuth> },
+      { path: '*', element: <Navigate to="/" replace /> },
     ],
   },
 ])

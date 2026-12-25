@@ -1,9 +1,7 @@
 # Conversa frontend
 
-A React and Vite frontend for a personal AI-powered WhatsApp assistant. The
-application is organized by feature and includes WhatsApp connection status,
-contact and chat browsing, conversation history, a responsive shared layout,
-reusable UI primitives, and a configurable API client.
+A React and Vite frontend for a multi-user AI-powered WhatsApp assistant. Each
+account signs in separately from its WhatsApp QR pairing flow.
 
 ## Requirements
 
@@ -18,24 +16,23 @@ Copy-Item .env.example .env
 npm run dev
 ```
 
-The development server prints its local URL when it starts. Configure
-`VITE_API_BASE_URL` in `.env` for HTTP requests. Socket.IO connects to the same
-backend origin derived from that setting.
+Set `VITE_API_BASE_URL` to the backend API root, including `/api/v1` (for
+example, `http://localhost:8080/api/v1`). The frontend uses that origin for
+Socket.IO as well as HTTP requests. Configure the backend CORS origins to
+include the frontend URL.
 
-The frontend uses `GET /api/v1/contacts`, `GET /api/v1/chats`,
-`GET /api/v1/chats/:chatId/messages?limit=50`, and
-`GET /api/v1/whatsapp/status`. Chat reply modes are managed with
-`PATCH /api/v1/chats/:chatId/ai-mode`; manual sends use
-`POST /api/v1/chats/:chatId/messages`, and AI suggestions use
-`POST /api/v1/chats/:chatId/suggestions`. The inbox supports per-chat
-`MY_REPLY`, `AI_RESPONSE`, and `AI_SUGGESTION` modes. The backend persists each
-chat's mode and AI handoff state in an ignored local state file. AI-response
-mode hands a chat to the user rather than guessing when the available profile
-and conversation do not support a reliable answer. Socket.IO broadcasts
-`chat-ai-state` updates to connected inboxes.
+Create an account or sign in at `/register` or `/login`. Account routes are
+protected by a JWT session; `/whatsapp/connect` is the separate QR pairing
+screen. The frontend stores the access token in session storage and sends it
+with API and Socket.IO requests.
 
-The backend does not currently expose an incoming-message Socket.IO event, so
-new inbound messages appear in chat history after refreshing the conversation.
+Reviews and the active-account count on the dashboard are loaded from the
+backend. A user can submit one review and edit or delete their own review.
+Contact links can open a new, empty chat so a first message can be sent.
+
+The inbox supports per-chat `MY_REPLY`, `AI_RESPONSE`, and `AI_SUGGESTION`
+modes. Socket.IO sends authenticated, user-scoped WhatsApp status, QR,
+message, AI-mode, and active-account updates.
 
 ## Scripts
 
@@ -46,13 +43,11 @@ new inbound messages appear in chat history after refreshing the conversation.
 
 ## Architecture
 
-- `src/app/` owns router and application-wide providers.
-- `src/components/` contains shared UI, layout, and common state components.
-- `src/features/` contains feature-owned pages and future feature modules.
-- `src/services/` contains API and storage integration boundaries.
-- `src/constants/` contains application and navigation configuration.
+- `src/app/` owns the router and application-wide providers.
+- `src/components/` contains shared UI and layout components.
+- `src/features/` contains feature-owned pages and services.
+- `src/services/` contains API integration boundaries.
 - `src/styles/` defines global styles, responsive layout, and design tokens.
 
 Tailwind CSS 4 is integrated through its Vite plugin. CSS custom properties in
-`src/styles/variables.css` define the design tokens; adding the `theme-dark`
-class to the application root opts into the dark color tokens.
+`src/styles/variables.css` define the design tokens.
